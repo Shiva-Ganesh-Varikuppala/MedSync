@@ -6,6 +6,7 @@ const { toEnum, toInt, toText, toDate, pagination, likeEscape } = require("../ut
 const { withTransaction } = require("../utils/transaction");
 const { checkEmail, checkPassword } = require("./authService");
 const blobStore = require("./blobStore");
+const mfa = require("./mfaService");
 
 const CREATABLE = ["DOCTOR", "PHARMACY_STAFF"];
 const ROLES = ["DOCTOR", "PATIENT", "PHARMACY_STAFF", "ADMIN"];
@@ -18,8 +19,10 @@ async function listUsers(query) {
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const [rows] = await pool.query(
         `SELECT u.user_id, u.name, u.email, u.role, u.phone, u.is_active, u.created_at,
-                d.license_number, d.specialization, ps.pharmacy_id, ph.name AS pharmacy_name
+                d.license_number, d.specialization, ps.pharmacy_id, ph.name AS pharmacy_name,
+                (m.enabled_at IS NOT NULL) AS mfa_enabled
            FROM users u
+           LEFT JOIN user_mfa m ON m.user_id = u.user_id
            LEFT JOIN doctors d ON d.user_id = u.user_id
            LEFT JOIN pharmacy_staff ps ON ps.user_id = u.user_id
            LEFT JOIN pharmacies ph ON ph.pharmacy_id = ps.pharmacy_id
@@ -141,6 +144,20 @@ async function resetPassword(admin, id, newPassword, ip) {
     return { user_id: userId };
 }
 
+// Removes two-factor sign-in from someone who lost their phone and their recovery codes, and signs them out everywhere.
+async function resetMfa(admin, id, ip) {
+    const userId = toInt(id, "userId");
+    if (userId === admin.id) throw forbidden("Use one of your recovery codes, or ask another administrator to reset your two-factor sign-in");
+    const [rows] = await pool.execute("SELECT user_id FROM users WHERE user_id = ?", [userId]);
+    if (!rows.length) throw notFound("User not found");
+    const had = await withTransaction(async (conn) => {
+        const removed = await mfa.adminReset(conn, userId);
+        await writeAudit({ userId: admin.id, action: "USER_MFA_RESET", entityType: "user", entityId: userId, details: { had_two_factor: removed }, ip }, conn);
+        return removed;
+    });
+    return { user_id: userId, had_two_factor: had };
+}
+
 async function createPharmacy(admin, input, ip) {
     const p = { name: toText(input.name, "name", { max: 150 }), address: toText(input.address, "address", { max: 255 }), phone: toText(input.phone, "phone", { max: 20 }), email: toText(input.email, "email", { max: 255, required: false }) };
     if (p.email) checkEmail(p.email);
@@ -189,4 +206,4 @@ async function summary() {
     return { doctors: Number(counts.doctors), patients: Number(counts.patients), pharmacy_staff: Number(counts.pharmacy_staff), deactivated: Number(counts.deactivated), pharmacies: p.pharmacies };
 }
 
-module.exports = { auditFacets, createPharmacy, createUser, deleteUser, listAudit, listUsers, resetPassword, setActive, summary };
+module.exports = { auditFacets, createPharmacy, createUser, deleteUser, listAudit, listUsers, resetMfa, resetPassword, setActive, summary };

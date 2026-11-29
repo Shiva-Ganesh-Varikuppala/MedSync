@@ -120,6 +120,17 @@ function Users({ setFlash }) {
     } catch (e) { setError(e.message); return false; }
   }
 
+  async function resetMfa(u) {
+    const ok = await confirmDialog({
+      title: `Reset two-factor sign-in for ${u.name}?`,
+      message: "Use this when they have lost their phone and their recovery codes. They will be signed out everywhere and can sign in with just their password until they set up two-factor again.",
+      confirmLabel: "Reset two-factor", danger: true,
+    });
+    if (!ok) return;
+    try { await call(`/admin/users/${u.user_id}/mfa/reset`, { method: "POST" }); setFlash({ success: `Two-factor sign-in was reset for ${u.name}. Ask them to set it up again from their profile.` }); load(page); }
+    catch (e) { setError(e.message); }
+  }
+
   async function resetPw(u) {
     const pw = await promptDialog({
       title: `Reset password for ${u.name}`,
@@ -153,9 +164,9 @@ function Users({ setFlash }) {
         <Notice error={error} />
         <List rows={rows} empty="No users match." render={(u) => (
           <>
-            <strong>{u.name} <span className="badge">{ROLE_TEXT[u.role]}</span> {!u.is_active && <span className="badge EXPIRED">Deactivated</span>}</strong>
+            <strong>{u.name} <span className="badge">{ROLE_TEXT[u.role]}</span> {!u.is_active && <span className="badge EXPIRED">Deactivated</span>} {u.mfa_enabled ? <span className="badge">2FA on</span> : null}</strong>
             <span>{u.email}{u.specialization ? ` · ${u.specialization} (${u.license_number})` : ""}{u.pharmacy_name ? ` · ${u.pharmacy_name}` : ""}</span>
-            {u.user_id !== user.user_id && <div className="actions"><button className="secondary" onClick={() => resetPw(u)}>Reset password</button><button className="secondary" onClick={() => toggle(u)}>{u.is_active ? "Deactivate" : "Re-activate"}</button>{u.role !== "ADMIN" && <AshBurstButton label="Delete" className="danger" action={() => remove(u)} onBurned={() => load(page)} />}</div>}
+            {u.user_id !== user.user_id && <div className="actions"><button className="secondary" onClick={() => resetPw(u)}>Reset password</button>{u.mfa_enabled ? <button className="secondary" onClick={() => resetMfa(u)}>Reset 2FA</button> : null}<button className="secondary" onClick={() => toggle(u)}>{u.is_active ? "Deactivate" : "Re-activate"}</button>{u.role !== "ADMIN" && <AshBurstButton label="Delete" className="danger" action={() => remove(u)} onBurned={() => load(page)} />}</div>}
           </>
         )} />
         {more && <button className="secondary" onClick={loadMore}>Load more</button>}

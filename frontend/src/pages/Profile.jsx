@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { Notice, Panel } from "../components/ui";
 import { downloadFile } from "../components/download";
+import TwoFactor from "../components/TwoFactor";
+import "./VerifyPrescription.css";
 
 const ROLE_TEXT = { DOCTOR: "Doctor", PATIENT: "Patient", PHARMACY_STAFF: "Pharmacy staff", ADMIN: "Administrator" };
 
@@ -23,6 +25,7 @@ export default function Profile({ onClose }) {
           <Details key={`${me.phone}|${me.phone_verified}`} me={me} onSaved={saved} />
           <PhoneVerify me={me} onVerified={saved} />
           <Password />
+          <TwoFactor />
           {me.role === "PATIENT" && <MyData />}
         </section>
       )}

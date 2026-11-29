@@ -8,6 +8,7 @@ const messageSender = require("./messageSender");
 const { writeAudit } = require("../utils/audit");
 const { toDate, toEnum, toInt, toText } = require("../utils/validate");
 const { withTransaction } = require("../utils/transaction");
+const mfa = require("./mfaService");
 
 const ROLES = ["DOCTOR", "PATIENT", "PHARMACY_STAFF"];
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
@@ -203,15 +204,40 @@ async function login(input, ip, userAgent = null) {
         await writeAudit({ userId: user.user_id, action: "LOGIN_BLOCKED_UNVERIFIED", entityType: "user", entityId: user.user_id, ip }).catch(() => {});
         throw forbidden(UNVERIFIED_MESSAGE);
     }
-    await writeAudit({ userId: user.user_id, action: "LOGIN", entityType: "user", entityId: user.user_id, ip }).catch(() => {});
+    if (await mfa.isEnabled(user.user_id)) {
+        // The password was right but this person has two-factor on: no session yet, only a short-lived token that lets them send a code.
+        await writeAudit({ userId: user.user_id, action: "LOGIN_MFA_REQUIRED", entityType: "user", entityId: user.user_id, ip }).catch(() => {});
+        return { mfa_required: true, mfa_token: mfa.challengeToken(user.user_id) };
+    }
+    return finishLogin(user, ip, userAgent, null);
+}
 
+// Starts the session: audit row, refresh token, access token.
+async function finishLogin(user, ip, userAgent, mfaMethod) {
+    await writeAudit({ userId: user.user_id, action: "LOGIN", entityType: "user", entityId: user.user_id, details: mfaMethod ? { mfa: mfaMethod } : null, ip }).catch(() => {});
     const refreshToken = await createRefreshToken(user.user_id, { ip, userAgent });
-
     return {
         token: signToken(user),
         refreshToken,
         user: safeUser(user)
     };
+}
+
+// Second step for people with two-factor on: the challenge token from login() plus a code from the app (or a recovery code).
+async function verifyMfaLogin(input, ip, userAgent = null) {
+    const userId = mfa.readChallenge(input.mfa_token);
+    const [rows] = await pool.execute(
+        "SELECT u.user_id, u.name, u.email, u.role, u.phone, u.is_active, ps.pharmacy_id FROM users u LEFT JOIN pharmacy_staff ps ON ps.user_id = u.user_id WHERE u.user_id = ?",
+        [userId]
+    );
+    const user = rows[0];
+    if (!user || !user.is_active) throw unauthorized("Invalid sign-in");
+    const method = await mfa.checkCode(user.user_id, input.code);
+    if (!method) {
+        await writeAudit({ userId: user.user_id, action: "MFA_FAILED", entityType: "user", entityId: user.user_id, ip }).catch(() => {});
+        throw unauthorized("That code is not correct.");
+    }
+    return finishLogin(user, ip, userAgent, method);
 }
 
 async function rotateRefreshToken(rawToken, { ip = null, userAgent = null } = {}) {
@@ -320,6 +346,7 @@ async function getMe(userId) {
     const r = rows[0];
     const user = safeUser(r);
     user.phone_verified = Boolean(r.phone && r.phone_verified_at);
+    user.mfa_enabled = await mfa.isEnabled(userId);
     if (r.role === "PATIENT") user.profile = { date_of_birth: r.date_of_birth, gender: r.gender, address: r.address };
     if (r.role === "DOCTOR") user.profile = { license_number: r.license_number, specialization: r.specialization };
     if (r.role === "PHARMACY_STAFF") user.profile = { pharmacy_name: r.pharmacy_name, pharmacy_address: r.pharmacy_address };
@@ -375,5 +402,6 @@ module.exports = {
     revokeRefreshToken,
     rotateRefreshToken,
     updateProfile,
-    verifyEmail
+    verifyEmail,
+    verifyMfaLogin
 };

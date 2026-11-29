@@ -21,12 +21,15 @@ Reviewed against the current code (40 automated tests pass). `[x]` means done an
 - [x] The tab's `Authorization` header wins over a cookie from another role in the same browser (tested).
 - [x] Cookies are `HttpOnly`, `SameSite=Lax`, `Secure` in production; the refresh cookie is limited to `/api/auth`.
 - [x] The server refuses to start in production without `JWT_SECRET`.
+- [x] **Optional two-factor sign-in** (authenticator app plus recovery codes). Secrets are AES-256-GCM encrypted, codes work once, wrong codes are throttled, turning it off needs the password and a code. See `docs/TWO_FACTOR.md`.
+- [ ] Set `MFA_ENCRYPTION_KEY` on the server before real users turn two-factor on, so rotating `JWT_SECRET` later does not lock them out.
 
 ## 3. Data protection
 
 - [x] TLS to the database (`DB_SSL=true`); Azure encrypts the database and storage at rest by default.
 - [x] Files live in a private Blob container; only the API reads and writes them, and access follows the prescription's visibility.
 - [x] Patient search for doctors shows name, id, date of birth and gender only (no email or phone), after 2+ characters.
+- [x] Prescription QR check is public but minimal: state, issuer, initials, medicine count and fingerprint only; unknown codes all answer the same 404; rate limited and audited. See `docs/PRESCRIPTION_QR.md`.
 - [x] Pharmacy staff reach only their own pharmacy; removed batches are soft-deleted so history stays.
 - [x] Multi-step changes are transactions; a database trigger stops stock going below zero.
 - [x] Email and SMS are off until configured; reminder notify works on the patient's own reminders only.
@@ -43,7 +46,7 @@ Reviewed against the current code (40 automated tests pass). `[x]` means done an
 2. The API speaks HTTP; HTTPS comes from the deployment (proxy or App Service). The frontend's host should also send a content security policy.
 3. The app connects to Azure MySQL with the server admin login. A separate database user with only the rights it needs would be safer.
 4. No global per-IP rate limit; only logins and password changes are throttled.
-5. No second factor and no email verification.
+5. Two-factor is optional (not forced by role) and has no SMS, hardware-key or remember-this-device option.
 6. Any pharmacy staff member can edit the shared medicine catalogue.
 7. Appointment times have no time zone handling, and there is no per-doctor schedule.
 8. Email and SMS were tested against fake servers only, and Blob Storage against an emulator. Use the admin test buttons and a real upload once configured.

@@ -1937,3 +1937,218 @@ test("adherence risk: access control, starter model, refusing to train on too li
     const [[viewed]] = await pool.query("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'RISK_LIST_VIEW'");
     assert.ok(viewed.n >= 2);
 });
+
+test("two-factor sign-in: setup, the second step at login, one-time codes, recovery codes, lockout, turning off and an administrator reset", async () => {
+    const totp = require("../src/utils/totp");
+    const store = require("../src/utils/throttleStore");
+    const limits = require("../src/middleware/rateLimit");
+    await limits.resetAllRateLimits();
+    await store.clearAll("mfa");
+    await login("mfaadmin", "admin@medsync.dev");
+
+    // a fresh doctor account, so no other test is affected
+    const mail = "mfa.doctor@medsync.dev", pw = "Strong@123";
+    const made = await call("POST", "/api/admin/users", { as: "mfaadmin", body: { role: "DOCTOR", name: "Dr Mfa Test", email: mail, password: pw, license_number: "MFA-LIC-1", specialization: "General" } });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const uid = made.json.data.user_id;
+    const signIn = () => call("POST", "/api/auth/login", { body: { email: mail, password: pw } });
+    const second = (mfa_token, code) => call("POST", "/api/auth/login/mfa", { body: { mfa_token, code } });
+    const withToken = (token, url) => { tokens.tmp = token; return call("GET", url, { as: "tmp" }); };
+    // A code works once, so between sign-ins the test forgets which time step was used last.
+    const fresh = async (secret) => { await pool.query("UPDATE user_mfa SET last_used_step = NULL WHERE user_id = ?", [uid]); return totp.codeAt(secret); };
+
+    // 1. off by default; the setup routes need a sign-in
+    let r = await signIn();
+    assert.equal(r.status, 200);
+    assert.ok(r.json.data.token);
+    assert.equal(r.json.data.mfa_required, undefined);
+    tokens.mfadoc = r.json.data.token;
+    assert.equal((await call("GET", "/api/auth/mfa", { as: "mfadoc" })).json.data.enabled, false);
+    assert.equal((await call("GET", "/api/auth/me", { as: "mfadoc" })).json.data.user.mfa_enabled, false);
+    for (const [method, url] of [["GET", "/api/auth/mfa"], ["POST", "/api/auth/mfa/setup"], ["POST", "/api/auth/mfa/enable"], ["POST", "/api/auth/mfa/disable"], ["POST", "/api/auth/mfa/recovery-codes"]]) {
+        assert.equal((await call(method, url)).status, 401, url);
+    }
+
+    // 2. setup gives a secret and a QR code but changes nothing at sign-in until a code is proved
+    r = await call("POST", "/api/auth/mfa/setup", { as: "mfadoc" });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const secret = r.json.data.secret;
+    assert.match(secret, /^[A-Z2-7]{32}$/);
+    assert.ok(r.json.data.otpauth_url.startsWith("otpauth://totp/MedSync:") && r.json.data.otpauth_url.includes(secret));
+    assert.ok(Array.isArray(r.json.data.qr) && r.json.data.qr.length >= 21);
+    const [[stored]] = await pool.query("SELECT secret_enc, enabled_at FROM user_mfa WHERE user_id = ?", [uid]);
+    assert.ok(!stored.secret_enc.includes(secret), "the secret is stored encrypted");
+    assert.equal(stored.enabled_at, null);
+    assert.ok((await signIn()).json.data.token, "an unfinished setup does not change sign-in");
+    assert.equal((await call("POST", "/api/auth/mfa/enable", { as: "mfadoc", body: { code: "abcdef" } })).status, 400);
+
+    r = await call("POST", "/api/auth/mfa/enable", { as: "mfadoc", body: { code: totp.codeAt(secret) } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const codes = r.json.data.recovery_codes;
+    assert.equal(codes.length, 8);
+    assert.ok(codes.every((c) => /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/.test(c)) && new Set(codes).size === 8);
+    const [[plain]] = await pool.query("SELECT COUNT(*) AS n FROM mfa_recovery_codes WHERE user_id = ? AND code_hash IN (?)", [uid, codes]);
+    assert.equal(plain.n, 0, "recovery codes are stored hashed");
+    assert.equal((await call("POST", "/api/auth/mfa/enable", { as: "mfadoc", body: { code: totp.codeAt(secret) } })).status, 409);
+    assert.equal((await call("POST", "/api/auth/mfa/setup", { as: "mfadoc" })).status, 409);
+
+    // 3. signing in is now two steps; the first step gives no session
+    r = await signIn();
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.mfa_required, true);
+    assert.equal(r.json.data.token, undefined);
+    assert.equal(r.json.data.refreshToken, undefined);
+    const challenge = r.json.data.mfa_token;
+    assert.equal((await withToken(challenge, "/api/auth/me")).status, 401, "the challenge token is not an access token");
+    assert.equal((await second("garbage", totp.codeAt(secret))).status, 401);
+    assert.equal((await second(challenge, "000000")).status, 401);
+    assert.equal((await second(challenge, "")).status, 401);
+    const code = await fresh(secret);
+    r = await second(challenge, code);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.ok(r.json.data.token && r.json.data.refreshToken && r.json.data.user.email === mail);
+    assert.equal((await withToken(r.json.data.token, "/api/auth/me")).json.data.user.mfa_enabled, true);
+
+    // 4. the same code cannot be used twice
+    r = await signIn();
+    assert.equal((await second(r.json.data.mfa_token, code)).status, 401, "a used code is refused");
+
+    // 5. recovery codes work once each, and spaces, case and the dash do not matter
+    r = await signIn();
+    assert.equal((await second(r.json.data.mfa_token, codes[0])).status, 200);
+    r = await signIn();
+    assert.equal((await second(r.json.data.mfa_token, codes[0])).status, 401, "a recovery code works once");
+    r = await signIn();
+    assert.equal((await second(r.json.data.mfa_token, codes[1].toLowerCase().replace("-", " "))).status, 200);
+    assert.equal((await call("GET", "/api/auth/mfa", { as: "mfadoc" })).json.data.recovery_codes_left, 6);
+
+    // 6. five wrong codes lock the second step, even for the right code, until the window passes
+    await store.clearAll("mfa");
+    r = await signIn();
+    const locked = r.json.data.mfa_token;
+    for (let i = 0; i < 5; i++) assert.equal((await second(locked, "000000")).status, 401);
+    assert.equal((await second(locked, await fresh(secret))).status, 429);
+    await store.clearAll("mfa");
+    assert.equal((await second(locked, await fresh(secret))).status, 200);
+
+    // 7. new recovery codes and turning off both need the password and a current code
+    const wrongPw = { password: "Wrong@1234" };
+    assert.equal((await call("POST", "/api/auth/mfa/recovery-codes", { as: "mfadoc", body: { ...wrongPw, code: await fresh(secret) } })).status, 400);
+    assert.equal((await call("POST", "/api/auth/mfa/recovery-codes", { as: "mfadoc", body: { password: pw, code: "000000" } })).status, 400);
+    r = await call("POST", "/api/auth/mfa/recovery-codes", { as: "mfadoc", body: { password: pw, code: await fresh(secret) } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.data.recovery_codes.length, 8);
+    r = await signIn();
+    assert.equal((await second(r.json.data.mfa_token, codes[2])).status, 401, "old recovery codes stop working");
+    assert.equal((await call("GET", "/api/auth/mfa", { as: "mfadoc" })).json.data.recovery_codes_left, 8);
+
+    assert.equal((await call("POST", "/api/auth/mfa/disable", { as: "mfadoc", body: { ...wrongPw, code: await fresh(secret) } })).status, 400);
+    assert.equal((await call("POST", "/api/auth/mfa/disable", { as: "mfadoc", body: { password: pw, code: await fresh(secret) } })).status, 200);
+    const [[left]] = await pool.query("SELECT (SELECT COUNT(*) FROM user_mfa WHERE user_id = ?) AS a, (SELECT COUNT(*) FROM mfa_recovery_codes WHERE user_id = ?) AS b", [uid, uid]);
+    assert.deepEqual([Number(left.a), Number(left.b)], [0, 0]);
+    r = await signIn();
+    assert.ok(r.json.data.token && r.json.data.mfa_required === undefined, "sign-in is one step again");
+
+    // 8. an administrator can remove two-factor from someone who lost their phone and codes; nobody else can
+    r = await call("POST", "/api/auth/mfa/setup", { as: "mfadoc" });
+    const secret2 = r.json.data.secret;
+    assert.equal((await call("POST", "/api/auth/mfa/enable", { as: "mfadoc", body: { code: totp.codeAt(secret2) } })).status, 200);
+    assert.equal((await signIn()).json.data.mfa_required, true);
+    const listed = await call("GET", "/api/admin/users?q=mfa.doctor", { as: "mfaadmin" });
+    assert.ok(listed.json.data.items[0].mfa_enabled, "the administrator's user list shows two-factor");
+    assert.equal((await call("POST", `/api/admin/users/${uid}/mfa/reset`, { as: "doc" })).status, 403);
+    const adminId = (await call("GET", "/api/auth/me", { as: "mfaadmin" })).json.data.user.user_id;
+    assert.equal((await call("POST", `/api/admin/users/${adminId}/mfa/reset`, { as: "mfaadmin" })).status, 403, "not for yourself");
+    assert.equal((await call("POST", "/api/admin/users/999999/mfa/reset", { as: "mfaadmin" })).status, 404);
+    r = await call("POST", `/api/admin/users/${uid}/mfa/reset`, { as: "mfaadmin" });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.data.had_two_factor, true);
+    assert.ok((await signIn()).json.data.token);
+    assert.ok(!(await call("GET", "/api/admin/users?q=mfa.doctor", { as: "mfaadmin" })).json.data.items[0].mfa_enabled);
+
+    // everything above left a trace
+    for (const action of ["LOGIN_MFA_REQUIRED", "MFA_ENABLED", "MFA_FAILED", "MFA_RECOVERY_REGENERATED", "MFA_DISABLED", "USER_MFA_RESET"]) {
+        const [rows] = await pool.query("SELECT 1 FROM audit_logs WHERE action = ? LIMIT 1", [action]);
+        assert.equal(rows.length, 1, action);
+    }
+    await store.clearAll("mfa");
+    await limits.resetAllRateLimits();
+});
+
+test("prescription QR: the PDF carries a QR code and fingerprint, the public check shows very little and follows the prescription's state", async () => {
+    await require("../src/middleware/rateLimit").resetAllRateLimits();
+    const made = await call("POST", "/api/prescriptions", { as: "doc", body: rxBody(1) });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const id = made.json.data.prescription_id;
+
+    // the people involved can fetch the QR code and link; nobody else can
+    const qrOf = (as, prescription = id) => call("GET", `/api/verify/prescriptions/${prescription}/qr`, { as });
+    const mine = await qrOf("doc");
+    assert.equal(mine.status, 200, JSON.stringify(mine.json));
+    const { code, url, fingerprint, qr } = mine.json.data;
+    assert.match(code, /^[a-f0-9]{24}$/);
+    assert.ok(url.endsWith(`/verify-prescription/${code}`));
+    assert.match(fingerprint, /^[0-9A-F]{4}-[0-9A-F]{4}$/);
+    assert.ok(qr.length >= 21 && qr.every((row) => row.length === qr.length));
+    for (const who of ["pat1", "staff1"]) {
+        const r = await qrOf(who);
+        assert.equal(r.status, 200, who);
+        assert.equal(r.json.data.code, code, "the code never changes");
+    }
+    for (const who of ["pat2", "doc2"]) assert.equal((await qrOf(who)).status, 404, who);
+    assert.equal((await call("GET", `/api/verify/prescriptions/${id}/qr`)).status, 401);
+
+    // the PDF prints the link and the fingerprint and draws the QR code
+    const res = await fetch(`${base}/api/export/prescriptions/${id}`, { headers: { Authorization: `Bearer ${tokens.doc}` } });
+    assert.equal(res.status, 200);
+    const pdf = Buffer.from(await res.arrayBuffer()).toString("latin1");
+    assert.ok(pdf.startsWith("%PDF"));
+    assert.ok(pdf.includes(`/verify-prescription/${code}`) && pdf.includes(`Fingerprint ${fingerprint}`) && pdf.includes(" re f"));
+
+    // the public check needs no sign-in and says very little
+    const publicCheck = (c = code) => call("GET", `/api/verify/prescription/${c}`);
+    const pub = await publicCheck();
+    assert.equal(pub.status, 200, JSON.stringify(pub.json));
+    const d = pub.json.data;
+    assert.deepEqual(Object.keys(d).sort(), ["dispensed_on", "doctor", "fingerprint", "issued_on", "medicine_count", "patient_initials", "prescription_number", "state"]);
+    assert.equal(d.state, "VALID");
+    assert.equal(d.prescription_number, id);
+    assert.equal(d.medicine_count, 2);
+    assert.equal(d.fingerprint, fingerprint);
+    assert.ok(d.doctor.license_number);
+    assert.match(d.patient_initials, /^[A-Z]\.( [A-Z]\.)*$/);
+    const shown = JSON.stringify(pub.json);
+    for (const hidden of ["Arjun", "Kumar", "Paracetamol", "Ibuprofen"]) assert.ok(!shown.includes(hidden), `the public answer must not contain ${hidden}`);
+    assert.equal((await publicCheck(code.toUpperCase())).status, 200);
+    const unknown = ["abc", "0".repeat(24), "g".repeat(24), `${code}0`];
+    const answers = [];
+    for (const bad of unknown) { const r = await publicCheck(bad); assert.equal(r.status, 404, bad); answers.push(r.json); }
+    assert.ok(answers.every((a) => JSON.stringify(a) === JSON.stringify(answers[0])), "unknown and malformed codes answer alike");
+
+    // the state follows the prescription; changing what it says changes the fingerprint
+    const now = async () => (await publicCheck()).json.data;
+    await pool.query("UPDATE prescription_items SET start_date = ?, end_date = ? WHERE prescription_id = ?", [inDays(-6), inDays(-1), id]);
+    const ended = await now();
+    assert.equal(ended.state, "EXPIRED");
+    assert.notEqual(ended.fingerprint, fingerprint, "a changed course changes the fingerprint");
+    await pool.query("UPDATE prescriptions SET status = 'DISPENSED', dispensed_at = NOW() WHERE prescription_id = ?", [id]);
+    const dispensed = await now();
+    assert.equal(dispensed.state, "DISPENSED");
+    assert.match(dispensed.dispensed_on, /^\d{4}-\d{2}-\d{2}$/);
+
+    // a real cancellation by the doctor
+    const again = await call("POST", "/api/prescriptions", { as: "doc", body: rxBody(1) });
+    assert.equal(again.status, 201, JSON.stringify(again.json));
+    const id2 = again.json.data.prescription_id;
+    const code2 = (await qrOf("doc", id2)).json.data.code;
+    assert.notEqual(code2, code, "every prescription has its own code");
+    assert.equal((await publicCheck(code2)).json.data.state, "VALID");
+    assert.equal((await call("POST", `/api/prescriptions/${id2}/cancel`, { as: "doc" })).status, 200);
+    assert.equal((await publicCheck(code2)).json.data.state, "CANCELLED");
+
+    // checks are recorded, without a user because the checker is anonymous
+    const [[audit]] = await pool.query("SELECT COUNT(*) AS n, SUM(user_id IS NULL) AS anonymous FROM audit_logs WHERE action = 'PRESCRIPTION_VERIFY'");
+    assert.ok(audit.n >= 5);
+    assert.equal(Number(audit.anonymous), audit.n);
+    await require("../src/middleware/rateLimit").resetAllRateLimits();
+});

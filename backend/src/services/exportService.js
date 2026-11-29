@@ -7,6 +7,7 @@ const { writeAudit } = require("../utils/audit");
 const { toCsv } = require("../utils/csv");
 const { Pdf } = require("../utils/simplePdf");
 const prescriptionService = require("./prescriptionService");
+const verifyService = require("./verifyService");
 
 const MAX_ROWS = 50000;        // a cap on any one export, so one request cannot read a whole table into memory
 const MAX_AUDIT_ROWS = 20000;
@@ -58,7 +59,20 @@ async function prescriptionPdf(user, prescriptionId, ip) {
         pdf.space(6);
         pdf.text(`Dispensed ${stamp(rx.dispensed_at)}${rx.dispensed_pharmacy_name ? ` by ${rx.dispensed_pharmacy_name}` : ""}.`, { size: 10 });
     }
-    pdf.space(12);
+    // QR code that opens the public check page, and a fingerprint of the medicines to compare with that page.
+    const v = await verifyService.details(rx.prescription_id);
+    pdf.space(8);
+    pdf.qr(v.qr, {
+        size: 96,
+        lines: [
+            { text: "Verify this prescription", size: 10, bold: true },
+            { text: "Scan the QR code with a phone camera, or open this link:", size: 9 },
+            { text: v.url, size: 8 },
+            { text: `Fingerprint ${v.fingerprint}`, size: 10, bold: true },
+            { text: "The page that opens must show this same fingerprint. If it does not, the paper copy has been changed.", size: 8 }
+        ]
+    });
+    pdf.space(6);
     pdf.rule();
     pdf.text(`Printed from MedSync on ${today()}. Check the status in MedSync before dispensing: a prescription can be cancelled after it is printed.`, { size: 8 });
 

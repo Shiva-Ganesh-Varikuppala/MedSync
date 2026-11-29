@@ -21,7 +21,7 @@
 
 | # | Threat | Control in MedSync | What is left |
 |---|---|---|---|
-| 1 | Guessing passwords | bcrypt hashes, generic login errors, 5 failures per 15 minutes per account and IP (kept in the database), same limit on password changes | No second factor |
+| 1 | Guessing passwords | bcrypt hashes, generic login errors, 5 failures per 15 minutes per account and IP (kept in the database), same limit on password changes; optional two-factor with an authenticator app (replay-proof codes, throttled, recovery codes) | Two-factor is optional, not forced by role |
 | 2 | Stolen session token | Access token lasts 1 hour; refresh token rotates and a reused one signs the user out everywhere; password change, reset and deactivation revoke tokens; the user is reloaded from the database on each request | A token stolen from the tab stays usable until it expires |
 | 3 | Reading another person's records (broken access control) | Role check, then ownership check on every route; strangers get 404, so ids cannot be probed; tested for each role | None known |
 | 4 | SQL injection | Every query is parameterised; `LIKE` input is escaped; ids are validated as integers | None known |
@@ -35,6 +35,13 @@
 | 12 | Tampering with stock | Transactions with row locks; a trigger blocks negative stock; removed batches are soft-deleted | None known |
 | 13 | Overload and abuse | 100 KB JSON limit, 5 MB file limit, paged lists, throttled logins | No global rate limit per IP |
 | 14 | Vulnerable dependencies | `npm audit` at review time: 0 vulnerabilities in the backend and the frontend (two high findings in the mail library and body parser were fixed on the way) | Re-run before each release |
+
+## Added: forged or edited paper prescriptions
+
+| Threat | Control | What is left |
+|---|---|---|
+| A prescription is forged or its dosage edited on paper | Each PDF carries a QR code to a public check page and a fingerprint of the medicines; cancelled, expired and dispensed prescriptions say so; checks are audited and rate limited | A genuine code can be photographed and reused until the prescription is dispensed |
+| The public check leaks health data | It shows only state, issuer, initials, medicine count and fingerprint; unknown codes all return one 404 | The prescription number and the doctor's licence are visible to anyone holding the code |
 
 ## Where to see the activity
 

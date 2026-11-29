@@ -2,6 +2,7 @@ import React from "react";
 import { useAuth } from "./auth";
 import Login from "./pages/Login";
 import VerifyEmail from "./pages/VerifyEmail";
+import VerifyPrescription from "./pages/VerifyPrescription";
 import Patient from "./pages/Patient";
 import Doctor from "./pages/Doctor";
 import Pharmacy from "./pages/Pharmacy";
@@ -41,6 +42,8 @@ export default function App() {
   const showProfile = seg === "profile";
   // The link in the verification email opens this page, whether or not someone is signed in.
   if (window.location.pathname === "/verify-email") return <><LoadingBar /><VerifyEmail /></>;
+  // The QR code on a printed prescription opens this page. Anyone can check it, signed in or not.
+  if (window.location.pathname.startsWith("/verify-prescription/")) return <><LoadingBar /><VerifyPrescription /></>;
   if (!user) return <><LoadingBar /><Login /></>;
   // A search result opens the matching tab. The screen may need a moment to appear if the profile was open.
   const goTo = (tab) => navigate(tab);

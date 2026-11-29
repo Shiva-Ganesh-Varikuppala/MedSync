@@ -16,6 +16,7 @@ const attachmentRoutes = require("./attachmentRoutes");
 const templateRoutes = require("./templateRoutes");
 const exportRoutes = require("./exportRoutes");
 const refillRoutes = require("./refillRoutes");
+const verifyRoutes = require("./verifyRoutes");
 
 const router = express.Router();
 router.use("/health", healthRoutes);
@@ -35,5 +36,6 @@ router.use("/attachments", attachmentRoutes);
 router.use("/templates", templateRoutes);
 router.use("/export", exportRoutes);
 router.use("/refills", refillRoutes);
+router.use("/verify", verifyRoutes);
 
 module.exports = router;

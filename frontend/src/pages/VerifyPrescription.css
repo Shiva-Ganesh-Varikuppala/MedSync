@@ -1,0 +1,16 @@
+.verify-state { display: grid; gap: 4px; padding: 14px 16px; border-radius: 14px; border: 1px solid transparent; }
+.verify-state strong { font-size: 1.15rem; }
+.verify-state.ok { background: rgba(34, 168, 94, 0.14); border-color: rgba(34, 168, 94, 0.5); }
+.verify-state.warn { background: rgba(255, 170, 40, 0.16); border-color: rgba(255, 170, 40, 0.55); }
+.verify-state.bad { background: rgba(228, 62, 62, 0.14); border-color: rgba(228, 62, 62, 0.55); }
+.verify-facts { display: grid; gap: 8px; margin: 14px 0; }
+.verify-facts div { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid rgba(128, 128, 128, 0.2); padding-bottom: 6px; }
+.verify-facts dt { opacity: 0.7; }
+.verify-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.verify-print { display: grid; gap: 4px; justify-items: start; }
+.verify-print code { font-size: 1.5rem; letter-spacing: 0.12em; font-weight: 700; }
+.qr-code { border-radius: 8px; max-width: 100%; height: auto; }
+.mfa-secret { font-family: ui-monospace, Menlo, monospace; letter-spacing: 0.08em; word-break: break-all; }
+.mfa-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; font-family: ui-monospace, Menlo, monospace; font-size: 1.05rem; padding: 12px 14px; border-radius: 12px; border: 1px dashed rgba(128, 128, 128, 0.5); margin: 10px 0; }
+.mfa-setup { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.mfa-setup > div { flex: 1 1 240px; min-width: 0; }

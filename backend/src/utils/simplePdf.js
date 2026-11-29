@@ -90,6 +90,43 @@ class Pdf {
         this.y += 8;
     }
 
+    // A QR code at the current position, drawn as black squares (rows of "0" and "1", from utils/qr.js), with lines of text beside it.
+    // The blank border around the code (two squares wide) is the page itself, which scanners need.
+    // lines: [{ text, size, bold }]. The block is kept on one page.
+    qr(rows, { size = 96, lines = [] } = {}) {
+        const quiet = 2;
+        const n = rows.length;
+        const cell = size / (n + 2 * quiet);
+        this.ensure(size + 6);
+        const top = this.y;
+        const ops = this.pages[this.pages.length - 1];
+        ops.push("0 g");
+        for (let r = 0; r < n; r++) {
+            let c = 0;
+            while (c < n) {
+                if (rows[r][c] !== "1") { c += 1; continue; }
+                let end = c;
+                while (end < n && rows[r][end] === "1") end += 1;   // one rectangle per run of dark squares
+                const x = MARGIN + (quiet + c) * cell;
+                const yTop = top + (quiet + r) * cell;
+                ops.push(`${x.toFixed(2)} ${(PAGE_H - yTop - cell).toFixed(2)} ${((end - c) * cell + 0.03).toFixed(2)} ${(cell + 0.03).toFixed(2)} re f`);
+                c = end;
+            }
+        }
+        const left = MARGIN + size + 14;
+        const width = this.contentWidth - size - 14;
+        let y = top + quiet * cell;
+        for (const line of lines) {
+            const size_ = line.size || 10;
+            for (const part of wrap(line.text, width, size_, Boolean(line.bold))) {
+                this.draw(left, y, part, size_, Boolean(line.bold));
+                y += size_ * 1.35;
+            }
+            y += 2;
+        }
+        this.y = top + Math.max(size, y - top) + 6;
+    }
+
     // One table row. Each cell wraps inside its own width; the row is as tall as its tallest cell and is never split across pages.
     row(cells, { size = 10, bold = false } = {}) {
         const lead = size * 1.35;

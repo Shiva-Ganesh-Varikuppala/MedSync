@@ -16,6 +16,8 @@ MedSync is a healthcare medication and prescription management application. Doct
 
 Accounts sign up with email verification, and phone verification is available for SMS (see `docs/EMAIL_VERIFICATION.md`, `docs/PHONE_VERIFICATION.md`).
 
+**Two security features for everyone.** *Two-factor sign-in* (optional, in My profile): a 6-digit code from an authenticator app after the password, with recovery codes and an administrator reset (`docs/TWO_FACTOR.md`). *QR-verified prescriptions*: every prescription PDF carries a QR code and a fingerprint; scanning it opens a public check page that says whether the prescription is genuine and still valid, and pharmacy staff can check one from the Dispense screen (`docs/PRESCRIPTION_QR.md`).
+
 ## Tech stack
 
 - Frontend: React + Vite
@@ -32,7 +34,7 @@ Accounts sign up with email verification, and phone verification is available fo
 MedSync/
 ├── frontend/    React app (pages, components, styles)
 ├── backend/     Express API (routes → controllers → services → MySQL)
-├── database/    schema/, seeds/, migrations/ (001 to 017)
+├── database/    schema/, seeds/, migrations/ (001 to 018)
 ├── docs/        design, security, feature guides, demo script
 ├── diagrams/
 └── README.md
@@ -52,7 +54,7 @@ You need Node 20+ and MySQL 8.
 
    Easier: after setting `backend/.env`, run `npm run db:migrate -- --seed` in `backend`. It creates the database, applies every file in order, remembers what it applied, and needs no `mysql` command-line client. If you already ran the files by hand, run `npm run db:migrate -- --baseline` once first.
 
-   Keep your database up to date: when you pull new code, run `npm run db:migrate` again. Features such as phone verification (015) and refill requests (016) and adherence risk (017) need their migrations, otherwise the API returns errors like "Unknown column".
+   Keep your database up to date: when you pull new code, run `npm run db:migrate` again. Features such as phone verification (015) and refill requests (016), adherence risk (017) and two-factor sign-in with prescription QR codes (018) need their migrations, otherwise the API returns errors like "Unknown column".
 2. **Backend.**
    ```bash
    cd backend
@@ -90,13 +92,13 @@ cd backend
 npm test        # integration tests against a throw-away database named <DB_NAME>_test
 ```
 
-The tests cover sign-in and roles, prescriptions and interaction checks, reminders, dispensing, appointments, calendars, refill requests, exports, the audit log viewer, the adherence-risk model (its maths also has database-free tests in `backend/test/risk.test.js`) and more. They never send real email or SMS, even if `backend/.env` has SMTP or Twilio settings. Run them on your own MySQL 8 before submitting. If your database server and your computer use different time zones, start it with the same zone as your computer, or a few expiry-date tests can fail around midnight.
+The tests cover sign-in and roles, prescriptions and interaction checks, reminders, dispensing, appointments, calendars, refill requests, exports, the audit log viewer, two-factor sign-in, prescription QR codes, the adherence-risk model (the maths of both have database-free tests in `backend/test/risk.test.js` and `backend/test/mfa.test.js`) and more. They never send real email or SMS, even if `backend/.env` has SMTP or Twilio settings. Run them on your own MySQL 8 before submitting. If your database server and your computer use different time zones, start it with the same zone as your computer, or a few expiry-date tests can fail around midnight.
 
 ## More
 
 - `docs/AZURE_DATABASE.md`: moving the database to Azure Database for MySQL, step by step. `docs/AZURE_BLOB_STORAGE.md`: attachment storage.
 - `docs/SYSTEM_DESIGN.md`, `docs/DATABASE_DESIGN.md`, `docs/THREAT_MODEL.md`, `docs/DATA_CLASSIFICATION.md`: design and security background.
-- Feature guides: `docs/CARE_CALENDAR.md`, `docs/REFILL_REQUESTS.md`, `docs/AUDIT_VIEWER.md`, `docs/LANGUAGES.md`, `docs/ADHERENCE_RISK.md`.
+- Feature guides: `docs/TWO_FACTOR.md`, `docs/PRESCRIPTION_QR.md`, `docs/CARE_CALENDAR.md`, `docs/REFILL_REQUESTS.md`, `docs/AUDIT_VIEWER.md`, `docs/LANGUAGES.md`, `docs/ADHERENCE_RISK.md`.
 - `docs/SECURITY_CHECKLIST.md`: what is protected, and the known limitations.
 - `docs/DEMO_SCRIPT.md`: a step-by-step script for the final presentation.
 - `backend/README.md`: API reference.

@@ -47,6 +47,8 @@ export default function Login() {
   const [caps, setCaps] = useState(false);
   const [pending, setPending] = useState(null);        // after sign-up: { email, sent } -> "check your inbox" screen
   const [unverified, setUnverified] = useState("");    // email that tried to sign in before verifying
+  const [mfa, setMfa] = useState(null);                // after the password: { token } -> second step with a one-time code
+  const [mfaCode, setMfaCode] = useState("");
   const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
   // The glow follows the pointer a little (parallax). Written straight to CSS variables, so React does not re-render.
   const parallax = (e) => { const r = e.currentTarget.getBoundingClientRect(); const bg = e.currentTarget.firstElementChild; if (!bg) return; bg.style.setProperty("--mx", ((e.clientX - r.left) / r.width - 0.5) * 2); bg.style.setProperty("--my", ((e.clientY - r.top) / r.height - 0.5) * 2); };
@@ -66,11 +68,28 @@ export default function Login() {
         setPending({ email: form.email, sent: data.user.verification_email_sent !== false });
       } else {
         const { data } = await api("/auth/login", { method: "POST", body: { email: form.email, password: form.password } });
-        signIn(data);
+        if (data.mfa_required) { setMfa({ token: data.mfa_token }); setMfaCode(""); }
+        else signIn(data);
       }
     } catch (err) {
       setMessage({ error: err.message, success: "" });
       if (!register && err.status === 403 && /verify your email/i.test(err.message)) setUnverified(form.email);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submitMfa(e) {
+    e.preventDefault();
+    setLoading(true);
+    setMessage({ error: "", success: "" });
+    try {
+      const { data } = await api("/auth/login/mfa", { method: "POST", body: { mfa_token: mfa.token, code: mfaCode.trim() } });
+      signIn(data);
+    } catch (err) {
+      // The sign-in step expires after 5 minutes; then the password has to be entered again.
+      if (err.status === 401 && /expired|start again|sign in again/i.test(err.message)) { setMfa(null); }
+      setMessage({ error: err.message, success: "" });
     } finally {
       setLoading(false);
     }
@@ -108,7 +127,16 @@ export default function Login() {
           <div className="float-card fc3"><i><Ico n="repeat" /></i><span><strong>{t("Refill approved")}</strong><small>{t("Renewed in one tap")}</small></span></div>
         </div>
       </section>
-      {pending ? (
+      {mfa ? (
+        <form className="card form" onSubmit={submitMfa} aria-live="polite">
+          <h2>Two-factor check</h2>
+          <p>Open your authenticator app and type the 6-digit code for MedSync. Lost your phone? Type one of your recovery codes instead.</p>
+          <Notice error={message.error || ""} />
+          <label className="fl"><span className="field"><Ico n="shield" /><input name="code" inputMode="text" autoComplete="one-time-code" autoFocus placeholder=" " required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} /><span className="lbl">Code</span></span></label>
+          <button type="submit" className="go" disabled={loading || !mfaCode.trim()}>{loading ? <><i className="spin" aria-hidden="true" />{t("Working…")}</> : <>Verify<Ico n="arrow" size={18} /></>}</button>
+          <button type="button" className="link" onClick={() => { setMfa(null); setMfaCode(""); setMessage({ error: "", success: "" }); }}>{t("Back to sign in")}</button>
+        </form>
+      ) : pending ? (
         <section className="card form" aria-live="polite">
           <h2>{t("Check your inbox")}</h2>
           <p>We sent a verification link to <strong>{pending.email}</strong>. Open it to activate your account, then sign in. The link works for 24 hours.</p>

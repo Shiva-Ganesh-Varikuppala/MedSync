@@ -3,6 +3,70 @@ import { useAuth } from "../../auth";
 import { List, Notice, Panel } from "../../components/ui";
 import { confirmDialog } from "../../components/Dialog";
 
+// Pulls the 24-character code out of a pasted link or the code itself.
+const codeFrom = (text) => (String(text || "").match(/[a-f0-9]{24}/i) || [])[0]?.toLowerCase() || "";
+const STATE_TEXT = { VALID: "Genuine and valid", DISPENSED: "Already dispensed", EXPIRED: "Expired", CANCELLED: "Cancelled: do not dispense" };
+
+// Checks a printed prescription: paste the link or code under its QR code, or scan it with the camera where the browser can.
+function QrCheck({ onOpen }) {
+  const { call } = useAuth();
+  const [text, setText] = useState("");
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const video = useRef(null);
+  const canScan = typeof window !== "undefined" && "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia;
+
+  async function check(value = text) {
+    const code = codeFrom(value);
+    setRes(null); setErr("");
+    if (!code) { setErr("Paste the link or the 24-character code from the QR code."); return; }
+    try { const r = await call(`/verify/prescription/${code}`); setRes(r.data); }
+    catch (e) { setErr(e.message); }
+  }
+
+  useEffect(() => {
+    if (!scanning) return undefined;
+    let stream; let alive = true; let timer;
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
+        video.current.srcObject = stream; await video.current.play();
+        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        timer = setInterval(async () => {
+          try {
+            const found = await detector.detect(video.current);
+            const code = found.length ? codeFrom(found[0].rawValue) : "";
+            if (code) { setScanning(false); setText(code); check(code); }
+          } catch { /* keep trying */ }
+        }, 400);
+      } catch { setErr("The camera could not be opened. Paste the link or code instead."); setScanning(false); }
+    })();
+    return () => { alive = false; clearInterval(timer); if (stream) stream.getTracks().forEach((t) => t.stop()); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanning]);
+
+  return (
+    <Panel title="Check a printed prescription (QR code)">
+      <form className="inline" onSubmit={(e) => { e.preventDefault(); check(); }}>
+        <input className="filter" placeholder="Paste the link or code under the QR code" value={text} onChange={(e) => setText(e.target.value)} aria-label="Prescription QR link or code" />
+        <button>Check</button>
+        {canScan && <button type="button" className="secondary" onClick={() => setScanning(!scanning)}>{scanning ? "Stop camera" : "Scan with camera"}</button>}
+      </form>
+      {scanning && <video ref={video} muted playsInline style={{ width: "100%", maxWidth: 320, borderRadius: 12, marginTop: 8 }} />}
+      <Notice error={err} />
+      {res && (
+        <div role="status" style={{ marginTop: 8 }}>
+          <p><span className={`badge ${res.state === "VALID" ? "" : "EXPIRED"}`}>{STATE_TEXT[res.state] || res.state}</span> Rx #{res.prescription_number} · issued {res.issued_on} by {res.doctor.name} · patient {res.patient_initials} · {res.medicine_count} medicine(s)</p>
+          <p>Fingerprint <code>{res.fingerprint}</code> <span className="muted small">must match the one printed on the paper.</span></p>
+          {res.state === "VALID" && <button onClick={() => onOpen(res.prescription_number)}>Review and dispense</button>}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 const FREQUENCY = (n) => ({ 1: "once daily", 2: "twice daily", 3: "three times daily", 4: "four times daily" }[n] || `${n}× daily`);
 
 // Pharmacy staff: find an active prescription, check stock for the whole course, then dispense it.
@@ -21,6 +85,7 @@ export default function Dispense({ pid, setFlash }) {
 
   return (
     <>
+      <QrCheck onOpen={setOpen} />
       <Panel title="Prescriptions waiting to be dispensed">
         <input className="filter" placeholder="Search by patient name or prescription number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search prescriptions" />
         <Notice error={error} />

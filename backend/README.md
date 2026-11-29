@@ -3,7 +3,7 @@
 ## Run locally
 
 1. Create `backend/.env` from `.env.example`, setting the database login and a JWT secret of at least 32 characters.
-2. Apply `database/schema`, `database/seeds`, then **all** files in `database/migrations/` in order (001 to 017), or simply run `npm run db:migrate -- --seed`. Run `npm run db:migrate` again after pulling new code.
+2. Apply `database/schema`, `database/seeds`, then **all** files in `database/migrations/` in order (001 to 018), or simply run `npm run db:migrate -- --seed`. Run `npm run db:migrate` again after pulling new code.
 3. Run `npm install` and `npm run dev` (or `npm start`). The default API address is `http://localhost:5001/api`.
 4. Development only: `npm run dev:passwords` sets every seed user's password to `Test@12345`.
 
@@ -23,7 +23,9 @@ Scripts: `npm run ml:seed-demo` adds synthetic patients with dose history (local
 
 ## API reference
 
-**Auth** `/auth`: `POST /register` (patients only), `POST /login` (5 failures per 15 minutes are blocked), `POST /refresh`, `POST /logout`, `GET /me`, `PUT /me`, `PUT /password`.
+**Auth** `/auth`: `POST /register` (patients only), `POST /login` (5 failures per 15 minutes are blocked), `POST /refresh`, `POST /logout`, `GET /me`, `PUT /me`, `PUT /password`; two-factor: `POST /login/mfa` (`mfa_token`, `code`), `GET /mfa`, `POST /mfa/setup`, `/mfa/enable`, `/mfa/disable`, `/mfa/recovery-codes` (see `docs/TWO_FACTOR.md`). When two-factor is on, `POST /login` answers `{ mfa_required, mfa_token }` and starts no session.
+
+**Verification** `/verify`: `GET /prescription/:code` (public; state, issuer and fingerprint of a prescription, no clinical data), `GET /prescriptions/:id/qr` (signed in; QR matrix, link and fingerprint). See `docs/PRESCRIPTION_QR.md`.
 
 **Doctor** `/doctors` (role DOCTOR): `GET /me`, `GET /me/prescriptions`, `GET /patients?q=&limit=&page=`, `GET /patients/:id`, `GET /patients/:id/current-medicines`, `GET /patients/:id/prescriptions`, `GET /me/at-risk` (own patients with a current prescription, ranked by estimated risk of poor adherence over the next 7 days; advisory, see `docs/ADHERENCE_RISK.md`).
 
@@ -49,7 +51,14 @@ Other route groups (email and phone verification, attachments, prescription temp
 
 **Search** `GET /api/search?q=` (2+ characters, any signed-in role): results are limited to what that role may see.
 
-**Admin** `/admin` (role ADMIN): `GET /summary`, `GET /analytics`, `GET /audit?q=&action=&entity_type=&user_id=&from=&to=&limit=&page=` (newest first; free-text details are never returned), `GET /audit/facets`, `GET /risk/model` and `POST /risk/train` (adherence-risk model: test results, and learn a new model from the reminder history; training is refused when there is too little data), `GET /users?q=&role=&limit=&page=`, `POST /users` (doctor or pharmacy staff), `PATCH /users/:id/active`, `POST /users/:id/password`, `DELETE /users/:id` (needs `confirm_email`; permanent), `POST /pharmacies`, `POST /cron/run`, `GET /delivery`, `POST /delivery/test` (`channel` is EMAIL or SMS; sends to the admin's own address or phone).
+**Admin** `/admin` (role ADMIN): `GET /summary`, `GET /analytics`, `GET /audit?q=&action=&entity_type=&user_id=&from=&to=&limit=&page=` (newest first; free-text details are never returned), `GET /audit/facets`, `GET /risk/model` and `POST /risk/train` (adherence-risk model: test results, and learn a new model from the reminder history; training is refused when there is too little data), `GET /users?q=&role=&limit=&page=`, `POST /users` (doctor or pharmacy staff), `PATCH /users/:id/active`, `POST /users/:id/password`, `POST /users/:id/mfa/reset`, `DELETE /users/:id` (needs `confirm_email`; permanent), `POST /pharmacies`, `POST /cron/run`, `GET /delivery`, `POST /delivery/test` (`channel` is EMAIL or SMS; sends to the admin's own address or phone).
+
+## Two-factor and QR settings
+
+- `npm install` adds the `qrcode` package. Apply migration 018.
+- `FRONTEND_URL`: the public address of the site. Printed QR codes open `FRONTEND_URL/verify-prescription/<code>`.
+- `MFA_ENCRYPTION_KEY` (optional, 32+ characters): the key that protects stored authenticator secrets. If unset, `JWT_SECRET` is used, and rotating it then makes secrets unreadable.
+- `node --test test/mfa.test.js` runs the code, QR and fingerprint tests without a database.
 
 ## Email and SMS
 

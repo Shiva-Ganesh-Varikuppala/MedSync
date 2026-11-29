@@ -1,4 +1,5 @@
 const authService = require("../services/authService");
+const mfaService = require("../services/mfaService");
 const phoneService = require("../services/phoneService");
 const { clearFailures, recordFailure } = require("../middleware/loginThrottle");
 const { clearPasswordFailures, recordPasswordFailure } = require("../middleware/passwordThrottle");
@@ -36,23 +37,56 @@ async function resendVerification(req, res) {
     res.json({ success: true, message: "If that address belongs to an account waiting for verification, a new link has been sent.", data });
 }
 
+// Set HttpOnly cookies for enterprise browser sessions
+function startSession(res, data) {
+    res.cookie("auth_token", data.token, { ...COOKIE_OPTS, maxAge: 24 * 60 * 60 * 1000 });
+    if (data.refreshToken) {
+        res.cookie("refresh_token", data.refreshToken, REFRESH_COOKIE_OPTS);
+    }
+}
+
 async function login(req, res) {
     try {
         const data = await authService.login(req.body || {}, req.ip, req.headers["user-agent"]);
         await clearFailures(req);
 
-        // Set HttpOnly cookies for enterprise browser sessions
-        res.cookie("auth_token", data.token, { ...COOKIE_OPTS, maxAge: 24 * 60 * 60 * 1000 });
-        if (data.refreshToken) {
-            res.cookie("refresh_token", data.refreshToken, REFRESH_COOKIE_OPTS);
-        }
+        // Password right, two-factor on: no session (and no cookies) until the code is checked.
+        if (data.mfa_required) return res.json({ success: true, message: "Enter the code from your authenticator app", data });
 
+        startSession(res, data);
         res.json({ success: true, message: "Login successful", data });
     } catch (error) {
         // A 403 means the password was right but the email is unverified: not a guessing attempt.
         if (error.status !== 403) await recordFailure(req);
         throw error;
     }
+}
+
+async function loginMfa(req, res) {
+    const data = await authService.verifyMfaLogin(req.body || {}, req.ip, req.headers["user-agent"]);
+    startSession(res, data);
+    res.json({ success: true, message: "Login successful", data });
+}
+
+async function mfaStatus(req, res) {
+    res.json({ success: true, message: "Two-factor status", data: await mfaService.status(req.user.id) });
+}
+
+async function mfaSetup(req, res) {
+    res.json({ success: true, message: "Scan the QR code with your authenticator app, then enter the code it shows.", data: await mfaService.beginSetup(req.user) });
+}
+
+async function mfaEnable(req, res) {
+    const data = await mfaService.enable(req.user, (req.body || {}).code, req.ip);
+    res.json({ success: true, message: "Two-factor sign-in is on. Save your recovery codes now: they are not shown again.", data });
+}
+
+async function mfaDisable(req, res) {
+    res.json({ success: true, message: "Two-factor sign-in is off.", data: await mfaService.disable(req.user, req.body || {}, req.ip) });
+}
+
+async function mfaRecoveryCodes(req, res) {
+    res.json({ success: true, message: "New recovery codes created. The old ones no longer work.", data: await mfaService.regenerateRecoveryCodes(req.user, req.body || {}, req.ip) });
 }
 
 async function refresh(req, res) {
@@ -113,8 +147,14 @@ async function changePassword(req, res) {
 module.exports = {
     changePassword,
     login,
+    loginMfa,
     logout,
     me,
+    mfaDisable,
+    mfaEnable,
+    mfaRecoveryCodes,
+    mfaSetup,
+    mfaStatus,
     refresh,
     register,
     resendVerification,
