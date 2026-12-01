@@ -9,7 +9,7 @@ async function search(user, query) {
   const like = `%${likeEscape(q)}%`; const results = [];
   const add = (category, rows) => rows.forEach(row => results.push({ category, ...row }));
   if (user.role === "DOCTOR") {
-    add("patients", await perCategory("SELECT p.patient_id AS id,u.name AS title,CONCAT('Patient #',p.patient_id,' · ',u.email) AS subtitle FROM patients p JOIN users u ON u.user_id=p.user_id WHERE u.name LIKE ? ESCAPE '\\\\' OR u.email LIKE ? ESCAPE '\\\\' OR u.phone LIKE ? ESCAPE '\\\\' OR CAST(p.patient_id AS CHAR) LIKE ? LIMIT ?", [like,like,like,like,limit]));
+    add("patients", await perCategory("SELECT p.patient_id AS id,u.name AS title,CONCAT('Patient #',p.patient_id) AS subtitle FROM patients p JOIN users u ON u.user_id=p.user_id WHERE u.is_active=1 AND (u.name LIKE ? ESCAPE '\\\\' OR CAST(p.patient_id AS CHAR) LIKE ?) LIMIT ?", [like,like,limit]));
     add("prescriptions", await perCategory("SELECT pr.prescription_id AS id,pr.diagnosis AS title,CONCAT(pu.name,' · ',pr.prescription_date) AS subtitle FROM prescriptions pr JOIN patients p ON p.patient_id=pr.patient_id JOIN users pu ON pu.user_id=p.user_id WHERE pr.doctor_id=? AND (pu.name LIKE ? ESCAPE '\\\\' OR pr.diagnosis LIKE ? ESCAPE '\\\\' OR CAST(pr.prescription_id AS CHAR) LIKE ?) LIMIT ?", [user.doctorId,like,like,like,limit]));
   }
   if (user.role === "PATIENT") add("prescriptions", await perCategory("SELECT prescription_id AS id,diagnosis AS title,CONCAT('Date: ',prescription_date) AS subtitle FROM prescriptions WHERE patient_id=? AND (diagnosis LIKE ? ESCAPE '\\\\' OR CAST(prescription_id AS CHAR) LIKE ?) LIMIT ?", [user.patientId,like,like,limit]));

@@ -15,7 +15,12 @@ async function overview() {
         const ym = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
         prescriptions_by_month.push({ month: ym, count: byMonth.get(ym) || 0 });
     }
-    const [reminders] = await pool.query("SELECT status, COUNT(*) AS n FROM reminders GROUP BY status");
+    // Doses of cancelled prescriptions are left out: they are not part of anyone's adherence.
+    const [reminders] = await pool.query(
+        `SELECT r.status, COUNT(*) AS n FROM reminders r
+           JOIN prescription_items pi ON pi.prescription_item_id = r.prescription_item_id
+           JOIN prescriptions pr ON pr.prescription_id = pi.prescription_id AND pr.status IN ('ACTIVE', 'DISPENSED')
+          GROUP BY r.status`);
     const [appointments] = await pool.query("SELECT status, COUNT(*) AS n FROM appointments GROUP BY status");
     const [adherence] = await pool.query(
         `SELECT patient_name, taken, skipped, missed, pending, adherence_pct FROM v_patient_adherence

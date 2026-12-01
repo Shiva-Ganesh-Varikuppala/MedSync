@@ -21,7 +21,8 @@ const perMonth = (rows) => Array.from({ length: 6 }, (_, i) => {
   const key = d.toLocaleDateString("en-CA").slice(0, 7);
   return { label: d.toLocaleDateString(undefined, { month: "short" }), value: rows.filter((r) => String(r.prescription_date).slice(0, 7) === key).length };
 });
-const today = () => new Date().toISOString().slice(0, 10);
+// Local date (en-CA gives YYYY-MM-DD). toISOString() is UTC and gave yesterday's date in India before 05:30.
+const today = () => new Date().toLocaleDateString("en-CA");
 // UTC arithmetic on a plain date: building it at local midnight and converting back shifted the date by a day east of UTC (e.g. India).
 const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const newItem = (m) => ({ key: Math.random(), medicine_id: m.medicine_id, label: `${m.name} ${m.strength || ""}`.trim(), dosage: "", frequency_per_day: 1, start_date: today(), end_date: addDays(today(), 6) });

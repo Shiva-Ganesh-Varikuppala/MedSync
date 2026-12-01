@@ -319,12 +319,12 @@ async function rotateRefreshToken(rawToken, { ip = null, userAgent = null } = {}
     });
 }
 
-async function revokeRefreshToken(rawToken, userId) {
-    if (!rawToken) return;
+async function revokeRefreshToken(rawToken, userId = null) {
+    if (!rawToken || typeof rawToken !== "string") return;
     const tokenHash = hashToken(rawToken);
     await pool.execute(
-        `UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = ? AND user_id = ?`,
-        [tokenHash, userId]
+        `UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = ? AND revoked_at IS NULL${userId ? " AND user_id = ?" : ""}`,
+        userId ? [tokenHash, userId] : [tokenHash]
     );
 }
 

@@ -184,7 +184,8 @@ async function pendingPrescriptions(user, id, query = {}) {
          WHERE pr.status = 'ACTIVE'
     `;
     const params = [];
-    if (query.q && query.q.trim()) {
+    // ?q=a&q=b arrives as an array; only plain text is a search.
+    if (typeof query.q === "string" && query.q.trim()) {
         const raw = query.q.trim();
         const rxNum = Number(raw);
         if (Number.isInteger(rxNum) && rxNum > 0) {
@@ -295,9 +296,13 @@ async function checkStock(user, id, prescriptionId) {
     }
 
     const interactions = await interactionsForPrescription(rxId);
+    // Every course has already ended (the QR check page calls such a prescription Expired). Shown as a warning; the doctor decides.
+    const [[clock]] = await pool.execute("SELECT CURDATE() AS today");
+    const coursesEnded = items.length > 0 && items.every((i) => String(i.end_date).slice(0, 10) < String(clock.today).slice(0, 10));
     return {
         prescription: header,
         items: checkedItems,
+        courses_ended: coursesEnded,
         interactions,
         requires_interaction_acknowledgement: interactions.some((x) => x.severity === "SEVERE"),
         doctor_override_reason: interactions.length ? await doctorOverrideReason(rxId) : null,

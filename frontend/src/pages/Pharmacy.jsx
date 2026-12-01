@@ -10,7 +10,7 @@ import { PharmacyOverview } from "../components/Overview";
 import { pickTab } from "../router";
 import SideTabs from "../components/SideTabs";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString("en-CA"); // local date, not UTC
 const STATUS_TEXT = { VALID: "In date", EXPIRING_SOON: "Expiring soon", EXPIRED: "Expired" };
 const TABS = [["overview", "Overview"], ["inventory", "Inventory"], ["dispense", "Dispense"], ["history", "Dispensing history"], ["receive", "Receive stock"], ["alerts", "Alerts"], ["calendar", "Expiry calendar"], ["catalog", "Medicine catalog"]];
 

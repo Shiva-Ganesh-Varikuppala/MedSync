@@ -66,7 +66,9 @@ export default function Tour() {
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => { window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true); };
-  }, [open, step]);
+    // `step` is a new object on every render, so depending on it made this effect (and its setRect) loop forever while the tour was open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, i, role]);
 
   useEffect(() => { if (open && cardRef.current) cardRef.current.focus(); }, [open, i]);
 

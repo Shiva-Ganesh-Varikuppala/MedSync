@@ -9,10 +9,14 @@ const messageSender = require("./messageSender");
 async function processOverdueReminders(graceHours = 2) {
     const hours = Math.max(0.5, Number(graceHours) || 2);
     const [result] = await pool.execute(
-        `UPDATE reminders
-            SET status = 'MISSED', status_updated_at = NOW()
-          WHERE status = 'PENDING'
-            AND scheduled_at < DATE_SUB(NOW(), INTERVAL ? HOUR)`,
+        // Doses of a cancelled prescription are not missed doses: the patient no longer sees them and was told to stop.
+        `UPDATE reminders r
+            JOIN prescription_items pi ON pi.prescription_item_id = r.prescription_item_id
+            JOIN prescriptions pr ON pr.prescription_id = pi.prescription_id
+            SET r.status = 'MISSED', r.status_updated_at = NOW()
+          WHERE r.status = 'PENDING'
+            AND pr.status IN ('ACTIVE', 'DISPENSED')
+            AND r.scheduled_at < DATE_SUB(NOW(), INTERVAL ? HOUR)`,
         [hours]
     );
     return {

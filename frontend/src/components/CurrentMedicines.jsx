@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { List } from "./ui";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString("en-CA"); // local date, not UTC
 
 // What the patient is taking right now, from every doctor (doctor screens only).
 // Shows medicine, dose, dates and who prescribed it; never another doctor's diagnosis or notes.

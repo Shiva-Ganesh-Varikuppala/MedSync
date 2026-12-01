@@ -46,9 +46,8 @@ You need Node 20+ and MySQL 8.
 
 1. **Database.** Create the schema and seed data, then run **every migration in order**:
    ```bash
-   mysql -u YOUR_DB_USER -p < database/schema/01_all.sql
-   mysql -u YOUR_DB_USER -p < database/seeds/01_all.sql
-   for f in database/migrations/*.sql; do mysql -u YOUR_DB_USER -p medsync < "$f"; done
+   mysql -u YOUR_DB_USER -p -e "CREATE DATABASE IF NOT EXISTS medsync"
+   for f in database/schema/*.sql database/seeds/*.sql database/migrations/*.sql; do mysql -u YOUR_DB_USER -p medsync < "$f"; done
    ```
    (Each migration asks for the password. If a migration says something "already exists", it was applied before and you can carry on.)
 

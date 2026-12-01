@@ -104,8 +104,10 @@ async function refresh(req, res) {
 
 async function logout(req, res) {
     const raw = req.cookies?.refresh_token || req.body?.refreshToken;
-    if (raw && req.user?.id) {
-        await authService.revokeRefreshToken(raw, req.user.id);
+    // This route has no authenticate step (an expired access token must still be able to sign out), so req.user is never set here.
+    // Holding the refresh token is enough to revoke it.
+    if (raw) {
+        await authService.revokeRefreshToken(raw);
     }
     res.clearCookie("auth_token", COOKIE_OPTS);
     res.clearCookie("refresh_token", REFRESH_COOKIE_OPTS);

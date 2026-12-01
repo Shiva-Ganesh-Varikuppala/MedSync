@@ -28,7 +28,7 @@ async function loadDoses(patientIds = null) {
            FROM reminders r
            JOIN prescription_items pi ON pi.prescription_item_id = r.prescription_item_id
            JOIN prescriptions pr ON pr.prescription_id = pi.prescription_id
-          WHERE r.scheduled_at >= DATE_SUB(NOW(), INTERVAL ? DAY) ${filter}
+          WHERE pr.status IN ('ACTIVE', 'DISPENSED') AND r.scheduled_at >= DATE_SUB(NOW(), INTERVAL ? DAY) ${filter}
           ORDER BY pr.patient_id, r.scheduled_at`, params);
     const byPatient = new Map();
     for (const r of rows) {

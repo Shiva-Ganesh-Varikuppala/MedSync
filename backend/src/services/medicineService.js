@@ -43,8 +43,9 @@ async function create(input) {
 
 async function update(id, input) {
     const medicineId = toInt(id, "medicineId");
-    await getById(medicineId);
-    const m = medicineInput(input);
+    const existing = await getById(medicineId);
+    // A request that leaves reorder_level out keeps the current value instead of silently resetting it to 20.
+    const m = medicineInput({ reorder_level: existing.reorder_level, ...input });
     await pool.execute("UPDATE medicines SET name = ?, generic_name = ?, description = ?, dosage_form = ?, strength = ?, reorder_level = ? WHERE medicine_id = ?", [...Object.values(m), medicineId]);
     return getById(medicineId);
 }

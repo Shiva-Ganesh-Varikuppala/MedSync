@@ -165,6 +165,7 @@ function Review({ pid, id, onDone }) {
           )}
         </>
       )}
+      {data.courses_ended && <p className="warning">Every course on this prescription has already ended. Check with the doctor before dispensing it.</p>}
       {!ok && <p className="warning">There is not enough in-date stock for every medicine. Receive more stock before dispensing.</p>}
       <Notice error={error} />
       <div className="actions">

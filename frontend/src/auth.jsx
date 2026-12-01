@@ -26,6 +26,9 @@ export function AuthProvider({ children }) {
   const [sessionNote, setSessionNote] = useState("");
 
   const signOut = useCallback((note = "") => {
+    // A deliberate sign-out (no note) also revokes the refresh token the server keeps in a cookie.
+    // Expiry and 401s pass a note and skip this, so they cannot loop. Failure is harmless: the token expires on its own.
+    if (!note) api("/auth/logout", { method: "POST" }).catch(() => {});
     sessionStorage.removeItem(KEY);
     localStorage.removeItem(KEY); // older versions kept it here
     setSession(null);

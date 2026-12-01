@@ -178,8 +178,9 @@ function Users({ setFlash }) {
 // CSV reports for spreadsheets. Each download is recorded in the audit log.
 function Reports() {
   const { call } = useAuth();
-  const today = new Date().toISOString().slice(0, 10);
-  const [from, setFrom] = useState(new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
+  const local = (d) => d.toLocaleDateString("en-CA"); // local calendar date (toISOString is UTC and can be a day behind)
+  const today = local(new Date());
+  const [from, setFrom] = useState(local(new Date(Date.now() - 30 * 86400000)));
   const [to, setTo] = useState(today);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState({});

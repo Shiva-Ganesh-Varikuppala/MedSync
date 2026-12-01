@@ -7,7 +7,7 @@ import "./AuditLog.css";
 const ROLE_TEXT = { DOCTOR: "Doctor", PATIENT: "Patient", PHARMACY_STAFF: "Pharmacy staff", ADMIN: "Admin" };
 const pretty = (s) => String(s || "").toLowerCase().replace(/_/g, " ");
 const when = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString(); };
-const iso = (d) => d.toISOString().slice(0, 10);
+const iso = (d) => d.toLocaleDateString("en-CA"); // local date, not UTC
 
 // Admin-only: search and filter who did what. The free-text details are never sent by the server.
 export default function AuditLog() {
