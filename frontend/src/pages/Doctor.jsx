@@ -13,6 +13,8 @@ import { pickTab } from "../router";
 import { DoctorRefills } from "../components/Refills";
 import SideTabs from "../components/SideTabs";
 import AdherenceRisk from "../components/AdherenceRisk";
+import MyPatients from "../components/MyPatients";
+import PatientSearch from "../components/PatientSearch";
 
 const FREQUENCIES = [[1, "Once daily"], [2, "Twice daily"], [3, "Three times daily"], [4, "Four times daily"]];
 // Count of prescriptions per month for the last six months, oldest first.
@@ -58,28 +60,10 @@ export default function Doctor({ tab: shownTab, setTab }) {
 
 function Patients({ patient, choose, startRx }) {
   const { call } = useAuth();
-  const [q, setQ] = useState("");
-  const [rows, setRows] = useState(null);
-  const [page, setPage] = useState(1);
-  const [more, setMore] = useState(false);
-  const [asked, setAsked] = useState("");   // the text the shown results are for
   const [history, setHistory] = useState([]);
   const [open, setOpen] = useState(null);
   const [error, setError] = useState("");
 
-  async function fetchPage(text, p) {
-    const r = await call(`/doctors/patients?q=${encodeURIComponent(text)}&limit=20&page=${p}`);
-    return { items: r.data, more: Boolean(r.meta && r.meta.has_more) };
-  }
-  async function search(e) {
-    e.preventDefault();
-    try { const text = q.trim(); const r = await fetchPage(text, 1); setRows(r.items); setMore(r.more); setPage(1); setAsked(text); setError(""); }
-    catch (err) { setError(err.message); }
-  }
-  async function loadMore() {
-    try { const r = await fetchPage(asked, page + 1); setRows((cur) => cur.concat(r.items)); setMore(r.more); setPage(page + 1); }
-    catch (err) { setError(err.message); }
-  }
   useEffect(() => {
     if (!patient) { setHistory([]); return; }
     call(`/doctors/patients/${patient.patient_id}/prescriptions`).then((r) => setHistory(r.data)).catch((e) => setError(e.message));
@@ -87,20 +71,13 @@ function Patients({ patient, choose, startRx }) {
 
   return (
     <section className="grid">
+      <div style={{ display: "grid", gap: "1rem", alignContent: "start", minWidth: 0 }}>
+      <MyPatients patient={patient} choose={choose} />
       <Panel title="Find a patient">
-        <form className="inline" onSubmit={search}>
-          <input placeholder="Name or patient ID (2+ characters)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Patient search" />
-          <button disabled={q.trim().length < 2}>Search</button>
-        </form>
-        <Notice error={error} />
-        {rows && <List rows={rows} empty="No patients match." render={(p) => (
-          <>
-            <strong>{p.name}</strong><span>ID {p.patient_id} · born {p.date_of_birth} · {p.gender}</span>
-            <button className="secondary" onClick={() => choose(p)}>Select</button>
-          </>
-        )} />}
-        {rows && more && <button className="secondary" onClick={loadMore}>Load more</button>}
+        <PatientSearch patient={patient} choose={choose} />
       </Panel>
+      <Notice error={error} />
+      </div>
       <Panel title={patient ? `Your prescriptions for ${patient.name}` : "Patient history"}>
         {!patient ? <p className="muted">Select a patient to see the prescriptions you wrote for them.</p> : (
           <>

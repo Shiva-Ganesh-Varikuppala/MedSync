@@ -1,0 +1,84 @@
+/* Notification stack: solid gradient cards in the MedSync tile colours, header strips overlapping like a wallet.
+   Tones match the summary tiles (violet, orange, yellow) plus red for a failed delivery. */
+
+.ns { --strip: 66px; --overlap: 16px; --r: 22px; display: flex; flex-direction: column; padding-bottom: 4px; }
+
+.ns-card {
+  --fill: linear-gradient(135deg, #8f72f5, #7b5cf0);
+  --on: #ffffff;
+  position: relative;
+  background: var(--fill);
+  color: var(--on);
+  border-radius: var(--r);
+  box-shadow: 0 -6px 18px -10px rgba(27, 26, 58, 0.35), 0 10px 24px -14px rgba(91, 63, 208, 0.45);
+  overflow: hidden;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease;
+}
+.ns-card + .ns-card { margin-top: calc(var(--overlap) * -1); }
+.ns-card:nth-child(n) { z-index: auto; }
+.ns-orange { --fill: linear-gradient(135deg, #ffa56a, #ff8a4c); --on: #1e1b3a; }
+.ns-yellow { --fill: linear-gradient(135deg, #ffd36b, #ffc145); --on: #1e1b3a; }
+.ns-red { --fill: linear-gradient(135deg, #f0626f, #d83b52); --on: #ffffff; }
+
+/* Each later strip sits over the one before it. */
+.ns-card:nth-child(1) { z-index: 1; } .ns-card:nth-child(2) { z-index: 2; } .ns-card:nth-child(3) { z-index: 3; }
+.ns-card:nth-child(4) { z-index: 4; } .ns-card:nth-child(5) { z-index: 5; } .ns-card:nth-child(6) { z-index: 6; }
+.ns-card:nth-child(n+7) { z-index: 7; }
+
+.ns-head {
+  all: unset;
+  box-sizing: border-box;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  width: 100%; height: var(--strip);
+  padding: 0 1.15rem 0; padding-bottom: 0;
+  cursor: pointer;
+}
+.ns-card + .ns-card .ns-head { padding-top: var(--overlap); height: calc(var(--strip) + var(--overlap) / 2); }
+.ns-head:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -4px; border-radius: var(--r); }
+.ns-title { font-weight: 700; font-size: 1rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 0.5rem; }
+.ns-when { font-size: 0.8rem; font-weight: 600; opacity: 0.85; white-space: nowrap; }
+.ns-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35); }
+
+/* The face: hidden while stacked, except on the last card, which always shows whole. */
+.ns-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ns-body-in { overflow: hidden; padding: 0 1.15rem; }
+.ns-card.last .ns-body, .ns-card.sel .ns-body { grid-template-rows: 1fr; }
+.ns-card.last .ns-body-in, .ns-card.sel .ns-body-in { padding-bottom: 1.1rem; }
+.ns-msg { margin: 0.1rem 0 0.7rem; line-height: 1.45; }
+.ns-fields { display: flex; flex-wrap: wrap; gap: 0.5rem 1.6rem; margin: 0; }
+.ns-fields dt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
+.ns-fields dd { margin: 0; font-weight: 700; }
+
+/* Open: the chosen card rises to the top, the others slide into a pile of slivers underneath. */
+.ns.is-open .ns-card.sel { order: -1; z-index: 20; margin-top: 0; box-shadow: 0 18px 40px -16px rgba(27, 26, 58, 0.55); }
+.ns.is-open .ns-card.sel .ns-head { touch-action: none; height: var(--strip); padding-top: 0; padding-right: 3.4rem; cursor: grab; }
+.ns.is-open .ns-card.piled { height: 12px; margin-top: -2px; order: 1; border-radius: 0 0 14px 14px; box-shadow: 0 6px 14px -10px rgba(27, 26, 58, 0.5); cursor: pointer; opacity: calc(1 - var(--pile, 0) * 0.18); z-index: calc(10 - var(--pile, 0)); transform: scale(calc(1 - var(--pile, 0) * 0.025)); }
+.ns.is-open .ns-card.piled .ns-head { height: 12px; padding: 0; opacity: 0; }
+.ns.is-open .ns-card.piled .ns-body { grid-template-rows: 0fr; }
+.ns.is-open .ns-card.piled .ns-body-in { padding-bottom: 0; }
+.ns.is-open .ns-card.piled:first-of-type { margin-top: 6px; }
+.ns.is-open .ns-card.sel + .ns-card.piled { margin-top: 6px; }
+
+/* A custom body (e.g. a prescription) sits on a light panel inside the coloured card so its own styles stay readable. */
+.ns-custom { background: var(--surface); color: var(--ink); border-radius: 16px; padding: 0.9rem 1rem; margin: 0.2rem 0 0; cursor: auto; touch-action: auto; }
+.ns-custom .detail { margin: 0; }
+
+/* Round glass close button, budding from the card's top corner. */
+.ns-close {
+  position: absolute; top: 12px; right: 12px;
+  width: 36px; height: 36px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; font-size: 1.4rem; line-height: 1; font-weight: 500;
+  color: var(--on); background: rgba(255, 255, 255, 0.28); border: 1px solid rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  animation: ns-bud 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.ns-close:hover:not(:disabled) { background: rgba(255, 255, 255, 0.42); transform: none; box-shadow: none; }
+@keyframes ns-bud { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.ns-card.fresh { box-shadow: 0 -6px 18px -10px rgba(27, 26, 58, 0.35), 0 0 0 2px var(--indigo), 0 10px 24px -14px rgba(91, 63, 208, 0.45); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-card, .ns-body { transition: none; }
+  .ns-close { animation: none; }
+}
+@media (max-width: 600px) { .ns { --strip: 62px; } .ns-when { font-size: 0.74rem; } }

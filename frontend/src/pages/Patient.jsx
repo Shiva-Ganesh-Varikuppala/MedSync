@@ -11,6 +11,11 @@ import { pickTab } from "../router";
 import { PatientRefills } from "../components/Refills";
 import { useI18n } from "../i18n";
 import SideTabs from "../components/SideTabs";
+import DoseDeck from "../components/DoseDeck";
+import DayBoard from "../components/DayBoard";
+import PillBox from "../components/PillBox";
+import GlassClock from "../components/GlassClock";
+import NotificationStack from "../components/NotificationStack";
 
 const hhmm = (s) => s.slice(11, 16);
 const day = (s) => s.slice(0, 10);
@@ -49,14 +54,13 @@ function Reminders() {
   useEffect(() => { load(); }, [load]);
 
   async function answer(id, status) {
-    try { await call(`/reminders/${id}/status`, { method: "PATCH", body: { status } }); load(); }
-    catch (e) { setError(e.message); }
+    try { await call(`/reminders/${id}/status`, { method: "PATCH", body: { status } }); load(); return true; }
+    catch (e) { setError(e.message); return false; }
   }
 
   const dueIds = new Set(due.map((r) => r.reminder_id));
   const upcoming = all.filter((r) => r.status === "PENDING" && !dueIds.has(r.reminder_id));
-  const byDay = upcoming.reduce((acc, r) => { (acc[day(r.scheduled_at)] ||= []).push(r); return acc; }, {});
-  const days = Object.keys(byDay).sort().slice(0, 7);
+  const nextDose = [...upcoming].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))[0];
   const taken = all.filter((r) => r.status === "TAKEN").length;
   const skipped = all.filter((r) => r.status === "SKIPPED").length;
   // Doses nobody answered within the grace period are marked MISSED by the server.
@@ -71,21 +75,12 @@ function Reminders() {
   return (
     <>
       <Notice error={error} />
+      <GlassClock dueCount={due.length} next={nextDose ? { name: nextDose.medicine_name, at: nextDose.scheduled_at } : null} />
       <Tiles items={[[due.length, t("Doses to confirm"), "orange"], [upcoming.length, t("Upcoming doses"), "yellow"], [`${adherence}%`, t("Adherence so far"), "purple"], [missed.length, t("Missed doses"), "red"]]} />
       <Panel title={t("Doses to confirm")}>
-        {due.length === 0 ? <p className="muted">{t("You are all caught up. 🎉")}</p> : (
-          <List rows={due} render={(r) => (
-            <>
-              <strong>{r.medicine_name} — {r.dosage}</strong>
-              <span>{t("Was due {day} at {time}", { day: prettyDay(day(r.scheduled_at), locale), time: hhmm(r.scheduled_at) })}</span>
-              <div className="actions">
-                <button onClick={() => answer(r.reminder_id, "TAKEN")}>{t("Taken")}</button>
-                <button className="secondary" onClick={() => answer(r.reminder_id, "SKIPPED")}>{t("Skipped")}</button>
-              </div>
-            </>
-          )} />
-        )}
+        <DoseDeck doses={due} onAnswer={answer} describe={(r) => t("Was due {day} at {time}", { day: prettyDay(day(r.scheduled_at), locale), time: hhmm(r.scheduled_at) })} />
       </Panel>
+      <DayBoard version={`${taken}-${skipped}-${missed.length}-${due.length}`} />
       {missedRecent.length > 0 && (
         <Panel title={t("Missed doses, last 7 days")}>
           <p className="muted small">{t("These doses were not answered in time. If you did take one, mark it so your record is correct.")}</p>
@@ -98,17 +93,9 @@ function Reminders() {
           )} />
         </Panel>
       )}
-      <section className="grid">
-        <Panel title={t("Upcoming doses (next 7 days)")}>
-          {days.length === 0 ? <p className="muted">{t("No upcoming doses.")}</p> : days.map((d) => (
-            <div key={d} className="day">
-              <h3>{prettyDay(d, locale)}</h3>
-              <ul className="timetable">
-                {byDay[d].map((r) => <li key={r.reminder_id}><b>{hhmm(r.scheduled_at)}</b> {r.medicine_name} <span className="muted">· {r.dosage}</span></li>)}
-              </ul>
-            </div>
-          ))}
-        </Panel>
+      {/* Pill box and the adherence ring share one row, so neither leaves an empty half-width gap. */}
+      <section className="today-split">
+        <PillBox version={`${taken}-${skipped}-${missed.length}-${due.length}`} />
         <Panel title={t("Your adherence so far")}>
           <Donut center={`${adherence}%`} caption={t("taken")} parts={[{ label: t("Taken"), value: taken, color: "#7b5cf0" }, { label: t("Skipped"), value: skipped, color: "#ff8a4c" }, { label: t("Missed"), value: missed.length, color: "#e5484d" }]} />
         </Panel>
@@ -137,14 +124,18 @@ function Prescriptions() {
         <button className={mode === "past" ? "" : "secondary"} onClick={() => setMode("past")}>{t("History")}</button>
       </div>
       <Notice error={error} />
-      {rows && <List rows={rows} empty={mode === "active" ? t("No active prescriptions.") : t("No past prescriptions.")} render={(p) => (
-        <>
-          <strong>{p.diagnosis}</strong>
-          <span>{p.doctor_name} · {p.prescription_date} · {rxStatus(p.status)}</span>
-          <button className="link" onClick={() => setOpen(open === p.prescription_id ? null : p.prescription_id)}>{open === p.prescription_id ? t("Hide") : t("Details")}</button>
-          {open === p.prescription_id && <PrescriptionDetail id={p.prescription_id} />}
-        </>
-      )} />}
+      {rows && (rows.length === 0 ? <p className="muted">{mode === "active" ? t("No active prescriptions.") : t("No past prescriptions.")}</p> : (
+        // A wallet: one card per prescription. Tap to open the medicines and the verification QR code.
+        <NotificationStack label={t("My prescriptions")} items={rows.map((p) => ({
+          id: p.prescription_id,
+          tone: p.status === "CANCELLED" ? "red" : p.status === "DISPENSED" ? "orange" : "violet",
+          title: p.diagnosis,
+          when: p.prescription_date,
+          message: `${p.doctor_name} · ${rxStatus(p.status)}`,
+          fields: [[t("Doctor"), p.doctor_name], [t("Status"), rxStatus(p.status)]],
+          body: <PrescriptionDetail id={p.prescription_id} />
+        }))} />
+      ))}
     </Panel>
   );
 }

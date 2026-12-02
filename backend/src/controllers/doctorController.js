@@ -20,6 +20,25 @@ async function patients(req, res) {
     const [rows] = await pool.query("SELECT p.patient_id, u.name, p.date_of_birth, p.gender FROM patients p JOIN users u ON u.user_id = p.user_id WHERE u.is_active = 1 AND (CAST(p.patient_id AS CHAR) = ? OR u.name LIKE ?) ORDER BY u.name, p.patient_id LIMIT ? OFFSET ?", [q, term, limit + 1, offset]);
     res.json({ success: true, message: "Patients retrieved successfully", data: rows.slice(0, limit), meta: { has_more: rows.length > limit } });
 }
+// The doctor's own patients (anyone they prescribed for or have an appointment with), A to Z, so a doctor can pick a patient
+// without remembering the name. Only this doctor's patients: it never lists the whole registry (that stays search-only).
+async function myPatients(req, res) {
+    const d = req.user.doctorId;
+    const [rows] = await pool.execute(
+        `SELECT p.patient_id, u.name, p.date_of_birth, p.gender,
+                (SELECT COUNT(*) FROM prescriptions x WHERE x.patient_id = p.patient_id AND x.doctor_id = ?) AS prescription_count,
+                GREATEST(COALESCE((SELECT MAX(x.prescription_date) FROM prescriptions x WHERE x.patient_id = p.patient_id AND x.doctor_id = ?), '1000-01-01'),
+                         COALESCE((SELECT MAX(DATE(a.scheduled_at)) FROM appointments a WHERE a.patient_id = p.patient_id AND a.doctor_id = ? AND a.status IN ('CONFIRMED', 'COMPLETED')), '1000-01-01')) AS last_seen
+           FROM patients p JOIN users u ON u.user_id = p.user_id
+          WHERE u.is_active = 1
+            AND (EXISTS (SELECT 1 FROM prescriptions x WHERE x.patient_id = p.patient_id AND x.doctor_id = ?)
+              OR EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.patient_id AND a.doctor_id = ? AND a.status IN ('REQUESTED', 'CONFIRMED', 'COMPLETED')))
+          ORDER BY u.name, p.patient_id LIMIT 1000`,
+        [d, d, d, d, d]
+    );
+    const data = rows.map((r) => ({ ...r, last_seen: r.last_seen && !String(r.last_seen).startsWith("1000") ? String(r.last_seen).slice(0, 10) : null }));
+    res.json({ success: true, message: "Patients retrieved successfully", data });
+}
 async function patient(req, res) {
     const id = toInt(req.params.patientId, "patientId");
     const [rows] = await pool.execute("SELECT p.patient_id, u.name, u.email, u.phone, p.date_of_birth, p.gender, p.address FROM patients p JOIN users u ON u.user_id = p.user_id WHERE p.patient_id = ?", [id]);
@@ -52,4 +71,4 @@ async function atRisk(req, res) {
     res.json({ success: true, message: "Adherence risk retrieved successfully", data });
 }
 async function myPrescriptions(req, res) { res.json({ success: true, message: "Prescriptions retrieved successfully", data: await prescriptions.forDoctor(req.user.doctorId) }); }
-module.exports = { atRisk, me, myPrescriptions, patient, patientCurrentMedicines, patientPrescriptions, patients };
+module.exports = { atRisk, me, myPatients, myPrescriptions, patient, patientCurrentMedicines, patientPrescriptions, patients };

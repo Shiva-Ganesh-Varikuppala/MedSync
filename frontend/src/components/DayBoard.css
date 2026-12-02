@@ -1,0 +1,55 @@
+/* Day timeline and course rings, in the MedSync palette (violet, orange, green, red). */
+
+/* ── Timeline ─────────────────────────────────────────── */
+.dt { list-style: none; margin: 0; padding: 0; position: relative; --axis: 3.6rem; }
+.dt::before { content: ""; position: absolute; top: 6px; bottom: 6px; left: calc(var(--axis) + 6px); width: 2px; background: var(--line); border-radius: 2px; }
+.dt-item { position: relative; display: grid; grid-template-columns: var(--axis) 14px 1fr; align-items: start; gap: 0 0.6rem; padding: 0.35rem 0; }
+.dt-time { text-align: right; font-weight: 800; font-size: 0.9rem; padding-top: 0.55rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.dt-dot { width: 14px; height: 14px; margin-top: 0.68rem; border-radius: 50%; background: var(--surface); border: 3px solid var(--field-hover); z-index: 1; }
+.dt-card { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.6rem; background: var(--row); border: 1px solid var(--line); border-radius: 16px; padding: 0.55rem 0.85rem; }
+.dt-card strong { font-weight: 700; }
+.dt-pill { margin-left: auto; font-size: 0.72rem; font-weight: 700; padding: 0.12rem 0.6rem; border-radius: 999px; background: var(--tint); color: var(--indigo-deep); }
+
+.dt-item.taken .dt-dot { background: #17855a; border-color: #17855a; }
+.dt-item.taken .dt-pill { background: var(--green-bg); color: var(--green); }
+.dt-item.skipped .dt-dot { background: var(--coral); border-color: var(--coral); }
+.dt-item.skipped .dt-pill { background: var(--amber-bg); color: var(--amber); }
+.dt-item.missed .dt-dot { background: #d83b52; border-color: #d83b52; }
+.dt-item.missed .dt-pill { background: var(--red-bg); color: var(--red); }
+.dt-item.due .dt-dot { background: var(--indigo); border-color: var(--indigo); animation: dt-pulse 1.6s ease-out infinite; }
+.dt-item.due .dt-card { border-color: var(--indigo); box-shadow: 0 0 0 3px var(--focus-ring); }
+.dt-item.pending .dt-card { opacity: 0.85; }
+
+.dt-now { position: relative; display: grid; grid-template-columns: var(--axis) 14px 1fr; gap: 0 0.6rem; align-items: center; padding: 0.15rem 0; }
+.dt-now::before { content: ""; grid-column: 2; width: 14px; height: 14px; background: var(--coral); border-radius: 3px; transform: rotate(45deg) scale(0.8); z-index: 1; }
+.dt-now::after { content: ""; grid-column: 3; height: 2px; background: linear-gradient(90deg, var(--coral), transparent); border-radius: 2px; }
+.dt-now span { grid-column: 1; grid-row: 1; text-align: right; font-size: 0.72rem; font-weight: 800; color: var(--coral); white-space: nowrap; }
+
+@keyframes dt-pulse { 0% { box-shadow: 0 0 0 0 var(--focus-ring); } 100% { box-shadow: 0 0 0 10px transparent; } }
+
+/* Timeline on the left, courses (several per row) on the right, so the shorter one does not leave a hole. */
+.day-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 1rem; align-items: start; }
+.day-board > .card { margin: 0; }
+@media (max-width: 900px) { .day-board { grid-template-columns: minmax(0, 1fr); } }
+
+/* Pill box wide, adherence ring beside it. */
+.today-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.today-split > .card { margin: 0; }
+@media (max-width: 1000px) { .today-split { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Course rings ─────────────────────────────────────── */
+.crs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.6rem; }
+.cr { display: flex; align-items: center; gap: 0.7rem; background: var(--row); border: 1px solid var(--line); border-radius: 16px; padding: 0.45rem 0.8rem; }
+.cr svg { width: 52px; height: 52px; }
+.cr > div { display: grid; min-width: 0; }
+.cr svg { flex: none; }
+.cr-track { fill: none; stroke: var(--line); stroke-width: 7; }
+.cr-fill { fill: none; stroke: var(--indigo); stroke-width: 7; stroke-linecap: round; transition: stroke-dasharray 0.6s ease; }
+.cr-num { font-weight: 800; font-size: 17px; fill: var(--ink); }
+.cr-left { font-size: 0.8rem; font-weight: 700; color: var(--indigo-deep); }
+.cr.soon .cr-fill { stroke: var(--coral); }
+.cr.soon .cr-left { color: var(--amber); }
+.cr.last .cr-fill { stroke: #d83b52; }
+.cr.last .cr-left { color: var(--red); }
+
+@media (prefers-reduced-motion: reduce) { .dt-item.due .dt-dot { animation: none; } .cr-fill { transition: none; } }

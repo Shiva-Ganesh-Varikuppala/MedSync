@@ -1,0 +1,38 @@
+/* Dose deck: the top card is dragged; two more peek out behind it. MedSync violet, with green and orange swipe stamps. */
+.dd { display: grid; gap: 0.75rem; justify-items: center; }
+.dd-stage { position: relative; width: min(100%, 360px); height: 200px; margin: 0.5rem 0 1.5rem; outline: none; }
+.dd-stage:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 8px; border-radius: 26px; }
+
+.dd-card {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; justify-content: center; gap: 0.2rem;
+  padding: 1.2rem 1.4rem;
+  border-radius: 26px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  transform-origin: 50% 120%;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s ease;
+  user-select: none; -webkit-user-select: none;
+}
+.dd-card.top { cursor: grab; touch-action: pan-y; background: linear-gradient(135deg, #8f72f5, #7b5cf0); border-color: transparent; color: #fff; }
+.dd-card.top:active { cursor: grabbing; }
+.dd-card:not(.top) { background: var(--tint); }
+
+.dd-eyebrow { margin: 0; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; opacity: 0.85; }
+.dd-name { font-size: 1.55rem; font-weight: 800; color: inherit; }
+.dd-dose { margin: 0; font-weight: 600; opacity: 0.9; }
+
+.dd-stamp {
+  position: absolute; top: 14px; padding: 0.15rem 0.7rem; border-radius: 10px;
+  font-weight: 800; font-size: 0.95rem; letter-spacing: 0.06em; text-transform: uppercase;
+  border: 2.5px solid currentColor; background: rgba(255, 255, 255, 0.95); pointer-events: none;
+}
+.dd-stamp.taken { left: 16px; color: #17855a; transform: rotate(-8deg); }
+.dd-stamp.skipped { right: 16px; color: #c4631f; transform: rotate(8deg); }
+
+.dd-help { margin: 0; text-align: center; }
+.dd-actions { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+.dd-count { min-width: 2.2rem; text-align: center; font-weight: 800; color: var(--indigo-deep); background: var(--tint); border-radius: 999px; padding: 0.2rem 0.7rem; }
+
+@media (prefers-reduced-motion: reduce) { .dd-card { transition: none; } }

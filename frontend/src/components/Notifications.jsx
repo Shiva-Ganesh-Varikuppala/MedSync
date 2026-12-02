@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Notice } from "./ui";
+import NotificationStack from "./NotificationStack";
 
 // The backend does not track "read", so unread = newer than the last time this person opened the list in this browser.
 const seenKey = (userId) => `medsync-notif-seen-${userId}`;
@@ -83,7 +84,15 @@ export function NotificationList() {
       <h2>Notifications</h2>
       <Notice error={error} />
       {!rows ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="muted">No notifications yet. Dose reminders will appear here.</p> : (
-        <div className="list">{rows.map((n) => <Item key={n.notification_id} n={n} fresh={when(n.sent_at).getTime() > first.current} />)}</div>
+        <NotificationStack items={rows.map((n) => ({
+          id: n.notification_id,
+          tone: n.status === "FAILED" ? "red" : n.status === "QUEUED" ? "yellow" : n.channel === "EMAIL" ? "orange" : "violet",
+          title: n.title,
+          message: n.message,
+          when: when(n.sent_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+          fields: [["Channel", CHANNEL[n.channel] || n.channel], ["Status", STATUS[n.status] || n.status]],
+          fresh: when(n.sent_at).getTime() > first.current
+        }))} />
       )}
     </section>
   );
