@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Notice, Panel } from "./ui";
+import { useI18n } from "../i18n";
+import { Notice, Panel, rxStatus } from "./ui";
+import Skeleton from "./Skeleton";
 import "./MyPatients.css";
 
 // The doctor's own patients, A to Z, so a patient can be picked without remembering the name.
@@ -19,8 +21,24 @@ const letterOf = (name) => {
   return /[A-Z]/.test(c) ? c : "#";
 };
 
+// Whole years since a date of birth (YYYY-MM-DD, local).
+const ageOf = (dob) => {
+  const d = new Date(`${String(dob).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  const n = new Date();
+  let a = n.getFullYear() - d.getFullYear();
+  if (n.getMonth() < d.getMonth() || (n.getMonth() === d.getMonth() && n.getDate() < d.getDate())) a -= 1;
+  return a;
+};
+const PEEK_DELAY = 350;   // ms the pointer rests on a row before its card opens (focus opens it at once)
+
 export default function MyPatients({ patient, choose }) {
   const { call } = useAuth();
+  const { t } = useI18n();
+  // Whole-sentence strings, so each is one piece of text and can be translated as a unit.
+  const rxCount = (n) => t(n === 1 ? "{n} prescription" : "{n} prescriptions", { n });
+  const bornLine = (p) => `${t("ID {id} · born {dob}", { id: p.patient_id, dob: p.date_of_birth })}${p.gender ? ` · ${t(p.gender)}` : ""}`;
+  const seenLine = (p) => `${rxCount(p.prescription_count)}${p.last_seen ? ` · ${t("last seen {date}", { date: p.last_seen })}` : ""}`;
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
@@ -28,6 +46,40 @@ export default function MyPatients({ patient, choose }) {
   const [scrub, setScrub] = useState(null);      // { letter, index } while a finger or key is on the rail
   const box = useRef(null);
   const rail = useRef(null);
+  const wrap = useRef(null);
+  const peekTimer = useRef(null);
+  const recent = useRef(new Map());                  // patient_id -> that patient's latest prescriptions (fetched once per visit)
+  const [peek, setPeek] = useState(null);           // { p, top } while a card is open
+  const [peekRx, setPeekRx] = useState(null);        // null = loading, [] = none, "err" = failed
+
+  const closePeek = () => { clearTimeout(peekTimer.current); setPeek(null); };
+  function openPeek(p, el, delay) {
+    clearTimeout(peekTimer.current);
+    peekTimer.current = setTimeout(() => {
+      if (!wrap.current || !el.isConnected) return;
+      const w = wrap.current.getBoundingClientRect(), r = el.getBoundingClientRect();
+      setPeek({ p, top: Math.max(0, Math.min(r.bottom - w.top + 4, w.height - 150)) });
+    }, delay);
+  }
+  useEffect(() => () => clearTimeout(peekTimer.current), []);
+  // A card that opens asks for that patient's last prescriptions, once; the answer is kept for the rest of the visit.
+  const peekId = peek ? peek.p.patient_id : null;
+  useEffect(() => {
+    if (peekId == null) return undefined;
+    if (recent.current.has(peekId)) { setPeekRx(recent.current.get(peekId)); return undefined; }
+    let stale = false;
+    setPeekRx(null);
+    call(`/doctors/patients/${peekId}/prescriptions`)
+      .then((r) => { const rows = r.data.slice(0, 3); recent.current.set(peekId, rows); if (!stale) setPeekRx(rows); })
+      .catch(() => { if (!stale) setPeekRx("err"); });
+    return () => { stale = true; };
+  }, [peekId, call]);
+  useEffect(() => {
+    if (!peek) return undefined;
+    const esc = (e) => { if (e.key === "Escape") closePeek(); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [peek]);
 
   useEffect(() => {
     let stale = false;
@@ -86,6 +138,7 @@ export default function MyPatients({ patient, choose }) {
 
   // Keep the highlighted rail letter in step with the list as it scrolls.
   function onScroll() {
+    closePeek();
     const top = box.current.scrollTop + 1;
     let now = sections.groups[0]?.[0];
     box.current.querySelectorAll("[data-letter]").forEach((el) => { if (el.offsetTop <= top) now = el.dataset.letter; });
@@ -96,30 +149,47 @@ export default function MyPatients({ patient, choose }) {
     <Panel title="My patients">
       <input className="filter" placeholder="Filter by name or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter my patients" />
       <Notice error={error} />
-      {!rows ? (!error && <p className="muted">Loading…</p>) : rows.length === 0 ? (
+      {!rows ? (!error && <Skeleton rows={5} />) : rows.length === 0 ? (
         <p className="muted">No patients yet. People appear here after you prescribe for them or have an appointment with them. Use "Find a patient" for anyone else.</p>
       ) : (
         <>
-          <p className="muted small mp-count">{sections.shown.length} of {rows.length} patients</p>
-          <div className={`mp${showRail ? " has-rail" : ""}`}>
+          <p className="muted small mp-count">{t("{n} of {total} patients", { n: sections.shown.length, total: rows.length })}</p>
+          <div className={`mp${showRail ? " has-rail" : ""}`} ref={wrap} onMouseLeave={closePeek}>
             <div className="mp-list" ref={box} onScroll={onScroll} tabIndex={-1}>
               {sections.groups.length === 0 && <p className="muted mp-none">No patients match.</p>}
               {sections.groups.map(([letter, list]) => (
                 <section key={letter} data-letter={letter} aria-label={letter}>
                   <h3 className="mp-head">{letter}</h3>
                   {list.map((p) => (
-                    <button key={p.patient_id} type="button" className={`mp-row${patient && patient.patient_id === p.patient_id ? " on" : ""}`} onClick={() => choose(p)} aria-pressed={patient && patient.patient_id === p.patient_id}>
+                    <button key={p.patient_id} type="button" className={`mp-row${patient && patient.patient_id === p.patient_id ? " on" : ""}`} onClick={() => { closePeek(); choose(p); }} aria-pressed={patient && patient.patient_id === p.patient_id}
+                      onMouseEnter={(e) => openPeek(p, e.currentTarget, PEEK_DELAY)} onFocus={(e) => openPeek(p, e.currentTarget, 0)} onBlur={closePeek}>
                       <span className="mp-avatar" aria-hidden="true">{letterOf(p.name) === "#" ? "·" : letterOf(p.name)}</span>
                       <span className="mp-who">
                         <strong>{p.name}</strong>
-                        <span className="muted small">ID {p.patient_id} · born {p.date_of_birth}{p.gender ? ` · ${p.gender}` : ""}</span>
-                        <span className="muted small">{p.prescription_count} prescription{p.prescription_count === 1 ? "" : "s"}{p.last_seen ? ` · last seen ${p.last_seen}` : ""}</span>
+                        <span className="muted small">{bornLine(p)}</span>
+                        <span className="muted small">{seenLine(p)}</span>
                       </span>
                     </button>
                   ))}
                 </section>
               ))}
             </div>
+
+            {/* Quick peek: a small card under the row with the facts a doctor wants before opening the patient. */}
+            {peek && (
+              <aside className="mp-peek" style={{ top: `${peek.top}px` }} role="tooltip" aria-label={`${peek.p.name}, quick summary`}>
+                <strong>{peek.p.name}</strong>
+                <span className="muted small">
+                  {`${ageOf(peek.p.date_of_birth) != null ? t("{n} years", { n: ageOf(peek.p.date_of_birth) }) : t("born {dob}", { dob: peek.p.date_of_birth })}${peek.p.gender ? ` · ${t(peek.p.gender)}` : ""} · ID ${peek.p.patient_id}`}
+                </span>
+                <span className="muted small">{`${peek.p.last_seen ? t("Last seen {date}", { date: peek.p.last_seen }) : t("Not seen yet")} · ${rxCount(peek.p.prescription_count)}`}</span>
+                <div className="mp-peek-rx">
+                  {peekRx === null ? <Skeleton rows={2} avatar={false} /> : peekRx === "err" ? <span className="muted small">Could not load prescriptions.</span> : peekRx.length === 0 ? <span className="muted small">Nothing prescribed by you yet.</span> : peekRx.map((h) => (
+                    <span key={h.prescription_id} className="small"><b>{h.diagnosis}</b> <span className="muted">{String(h.prescription_date).slice(0, 10)} · {rxStatus(h.status)}</span></span>
+                  ))}
+                </div>
+              </aside>
+            )}
 
             {/* The letter rail. Letters with no patients are dimmed; touching one lands on the nearest section after it. */}
             {showRail && <div className="mp-rail" ref={rail} role="group" aria-label="Jump to a letter" tabIndex={0}

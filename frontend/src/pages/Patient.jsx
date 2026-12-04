@@ -16,6 +16,7 @@ import DayBoard from "../components/DayBoard";
 import PillBox from "../components/PillBox";
 import GlassClock from "../components/GlassClock";
 import NotificationStack from "../components/NotificationStack";
+import Skeleton from "../components/Skeleton";
 
 const hhmm = (s) => s.slice(11, 16);
 const day = (s) => s.slice(0, 10);
@@ -124,6 +125,7 @@ function Prescriptions() {
         <button className={mode === "past" ? "" : "secondary"} onClick={() => setMode("past")}>{t("History")}</button>
       </div>
       <Notice error={error} />
+      {!rows && !error && <Skeleton variant="card" rows={3} />}
       {rows && (rows.length === 0 ? <p className="muted">{mode === "active" ? t("No active prescriptions.") : t("No past prescriptions.")}</p> : (
         // A wallet: one card per prescription. Tap to open the medicines and the verification QR code.
         <NotificationStack label={t("My prescriptions")} items={rows.map((p) => ({

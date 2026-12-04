@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { List, Notice, Panel, Tiles, rxStatus, useGoto } from "../components/ui";
 import MedicinePicker from "../components/MedicinePicker";
 import PrescriptionDetail from "../components/PrescriptionDetail";
@@ -98,6 +99,7 @@ function Patients({ patient, choose, startRx }) {
 
 function NewPrescription({ patient, goPatients, done }) {
   const { call } = useAuth();
+  const { t: tr } = useI18n();
   const [diagnosis, setDiagnosis] = useState("");
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState([]);
@@ -166,7 +168,7 @@ function NewPrescription({ patient, goPatients, done }) {
           <p key={w.interaction_id} className="warning">
             <b>{w.severity}</b> — {w.medicine_1} + {w.medicine_2}: {w.description}
             {w.is_cross_prescription && w.existing_medication && (
-              <> <em>{w.existing_medication.medicine_name} is already prescribed to {patient.name} (Dr. {w.existing_medication.doctor_name}, prescription #{w.existing_medication.prescription_id}, until {String(w.existing_medication.end_date).slice(0, 10)}).</em></>
+              <> <em>{tr("{medicine} is already prescribed to {patient} (Dr. {doctor}, prescription #{id}, until {date}).", { medicine: w.existing_medication.medicine_name, patient: patient.name, doctor: w.existing_medication.doctor_name, id: w.existing_medication.prescription_id, date: String(w.existing_medication.end_date).slice(0, 10) })}</em></>
             )}
           </p>
         ))}

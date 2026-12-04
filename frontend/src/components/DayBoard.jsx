@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { Notice, Panel } from "./ui";
+import Skeleton from "./Skeleton";
 import "./DayBoard.css";
 
 // Two views of "today" for the patient, from one call to the calendar endpoint (today only):
@@ -127,10 +128,10 @@ export default function DayBoard({ version }) {
     <section className="day-board">
       <Panel title={t("Today's timeline")}>
         <Notice error={error} />
-        {data ? <DayTimeline data={data} /> : !error && <p className="muted">{t("Loading…")}</p>}
+        {data ? <DayTimeline data={data} /> : !error && <Skeleton rows={3} />}
       </Panel>
       <Panel title={t("My courses")}>
-        {data ? <CourseRings data={data} today={today} /> : !error && <p className="muted">{t("Loading…")}</p>}
+        {data ? <CourseRings data={data} today={today} /> : !error && <Skeleton rows={3} />}
       </Panel>
     </section>
   );

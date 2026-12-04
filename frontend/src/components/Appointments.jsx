@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { List, Notice, Panel, Tiles } from "./ui";
 import { confirmDialog, promptDialog } from "./Dialog";
 
@@ -7,7 +8,7 @@ const SLOTS = Array.from({ length: 24 }, (_, i) => `${String(8 + Math.floor(i / 
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toLocaleDateString("en-CA"); };
 const maxDay = () => { const d = new Date(); d.setDate(d.getDate() + 90); return d.toLocaleDateString("en-CA"); };
-const pretty = (s) => new Date(`${s.slice(0, 10)}T${s.slice(11, 16)}:00`).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const pretty = (s, locale) => new Date(`${s.slice(0, 10)}T${s.slice(11, 16)}:00`).toLocaleString(locale, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const WORDS = { REQUESTED: "Waiting for the doctor", CONFIRMED: "Confirmed", DECLINED: "Declined", CANCELLED: "Cancelled", COMPLETED: "Completed" };
 const Badge = ({ s }) => <span className={`badge ${s}`}>{WORDS[s]}</span>;
 
@@ -23,6 +24,7 @@ function SlotPicker({ date, setDate, time, setTime }) {
 // Shared by both roles: patients book and cancel, doctors answer.
 export default function Appointments({ role }) {
   const { call } = useAuth();
+  const { locale } = useI18n();
   const [rows, setRows] = useState([]);
   const [more, setMore] = useState(false);
   const [page, setPage] = useState(1);
@@ -97,7 +99,7 @@ export default function Appointments({ role }) {
         <Notice error={error} success={ok} />
         <List rows={rows} empty={when === "upcoming" ? "No upcoming appointments." : "No past appointments."} render={(a) => (
           <>
-            <strong>{pretty(a.scheduled_at)} <Badge s={a.status} /></strong>
+            <strong>{pretty(a.scheduled_at, locale)} <Badge s={a.status} /></strong>
             <span>{role === "DOCTOR" ? `${a.patient_name}` : `${a.doctor_name} (${a.specialization})`} · {a.reason}</span>
             {a.doctor_note && <span>Doctor's note: {a.doctor_note}</span>}
             {moving === a.appointment_id && (

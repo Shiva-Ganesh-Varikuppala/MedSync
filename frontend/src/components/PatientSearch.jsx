@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import "./PatientSearch.css";
 
 // Type-ahead patient search with a liquid feel. The field is a glass pill; what it shows buds out of it:
@@ -24,6 +25,7 @@ function Marked({ text, term }) {
 
 export default function PatientSearch({ patient, choose }) {
   const { call } = useAuth();
+  const { t } = useI18n();
   const [q, setQ] = useState("");
   const [items, setItems] = useState([]);       // rows drawn; kept while they melt away
   const [closing, setClosing] = useState(false);
@@ -85,7 +87,7 @@ export default function PatientSearch({ patient, choose }) {
   const n = items.length;
   const term = q.trim();
   const empty = !n && !busy && !error && asked && asked === term;   // searched, nothing found
-  const note = error || (empty ? `No patients match “${asked}”.` : "");
+  const note = error || (empty ? t("No patients match “{asked}”.", { asked }) : "");
   const showMore = more && n > 0 && !closing;
   const height = FIELD + (n ? GAP + n * ROW + (n - 1) * RGAP : 0) + (showMore ? MORE : 0) + (note ? MSG : 0);
   const has = q.length > 0;
@@ -130,7 +132,7 @@ export default function PatientSearch({ patient, choose }) {
               <span className="ps-avatar" aria-hidden="true">{(p.name.trim()[0] || "?").toUpperCase()}</span>
               <span className="ps-who">
                 <strong><Marked text={p.name} term={asked} /></strong>
-                <span className="muted small">ID {p.patient_id} · born {p.date_of_birth}{p.gender ? ` · ${p.gender}` : ""}</span>
+                <span className="muted small">{`${t("ID {id} · born {dob}", { id: p.patient_id, dob: p.date_of_birth })}${p.gender ? ` · ${t(p.gender)}` : ""}`}</span>
               </span>
               {picked === p.patient_id && <i className="ps-spin ps-picked" aria-label="Opening" />}
             </button>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { Notice, Panel } from "./ui";
 import QrCode from "./QrCode";
 
@@ -7,6 +8,7 @@ import QrCode from "./QrCode";
 // Setup: scan the QR code, type the code the app shows, then save the 8 recovery codes (shown once).
 export default function TwoFactor() {
   const { call } = useAuth();
+  const { t } = useI18n();
   const [status, setStatus] = useState(null);       // { enabled, recovery_codes_left }
   const [setup, setSetup] = useState(null);         // { secret, otpauth_url, qr } while setting up
   const [codes, setCodes] = useState(null);         // recovery codes, shown once
@@ -105,7 +107,7 @@ export default function TwoFactor() {
 
       {status.enabled && !manage && (
         <>
-          <p className="success" role="status">On. {status.recovery_codes_left} recovery code{status.recovery_codes_left === 1 ? "" : "s"} left.</p>
+          <p className="success" role="status">{status.recovery_codes_left === 1 ? t("On. {n} recovery code left.", { n: 1 }) : t("On. {n} recovery codes left.", { n: status.recovery_codes_left })}</p>
           {status.recovery_codes_left <= 2 && <p className="error">You are running low. Make new recovery codes.</p>}
           <div className="actions">
             <button className="secondary" onClick={() => { setManage("codes"); setNote({}); }}>New recovery codes</button>

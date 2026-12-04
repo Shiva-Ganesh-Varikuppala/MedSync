@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth";
+import { useI18n } from "../../i18n";
 import { List, Notice, Panel } from "../../components/ui";
 import { confirmDialog } from "../../components/Dialog";
 
@@ -106,6 +107,7 @@ export default function Dispense({ pid, setFlash }) {
 
 function Review({ pid, id, onDone }) {
   const { call } = useAuth();
+  const { t } = useI18n();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -153,7 +155,7 @@ function Review({ pid, id, onDone }) {
             <p key={w.interaction_id} className="warning">
               <b>{w.severity}</b> — {w.medicine_1} + {w.medicine_2}: {w.description}
               {w.is_cross_prescription && w.existing_medication && (
-                <> <em>{w.existing_medication.medicine_name} is already prescribed to this patient (Dr. {w.existing_medication.doctor_name}, prescription #{w.existing_medication.prescription_id}, until {String(w.existing_medication.end_date).slice(0, 10)}).</em></>
+                <> <em>{t("{medicine} is already prescribed to this patient (Dr. {doctor}, prescription #{id}, until {date}).", { medicine: w.existing_medication.medicine_name, doctor: w.existing_medication.doctor_name, id: w.existing_medication.prescription_id, date: String(w.existing_medication.end_date).slice(0, 10) })}</em></>
               )}
             </p>
           ))}

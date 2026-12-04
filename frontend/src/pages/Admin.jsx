@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { List, Notice, Panel, Tiles, useGoto } from "../components/ui";
 import { Donut } from "../components/Charts";
 import { downloadFile } from "../components/download";
@@ -61,6 +62,7 @@ export default function Admin({ tab: shownTab, setTab }) {
 
 function Users({ setFlash }) {
   const { call, user } = useAuth();
+  const { t } = useI18n();
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
   const [role, setRole] = useState("");
@@ -103,18 +105,18 @@ function Users({ setFlash }) {
 
   // Permanent. The admin must type the person's email, and is told what disappears with them.
   async function remove(u) {
-    const what = u.role === "PATIENT" ? "ALL their prescriptions, reminders, appointments and uploaded files"
+    const what = t(u.role === "PATIENT" ? "ALL their prescriptions, reminders, appointments and uploaded files"
       : u.role === "DOCTOR" ? "ALL prescriptions they wrote (also from their patients' history), their templates and appointments"
-      : "the dispensing records they entered";
+      : "the dispensing records they entered");
     const typed = await promptDialog({
       title: `Permanently delete ${u.name}?`,
-      message: [`${ROLE_TEXT[u.role]} account. This also deletes ${what}.`, "It cannot be undone. If you only want to block sign-in, use Deactivate instead."],
+      message: [t("{role} account. This also deletes {what}.", { role: t(ROLE_TEXT[u.role]), what }), "It cannot be undone. If you only want to block sign-in, use Deactivate instead."],
       label: "Their email address", match: u.email, confirmLabel: "Delete permanently", danger: true,
     });
     if (typed === null) return false;
     try {
       const r = await call(`/admin/users/${u.user_id}`, { method: "DELETE", body: { confirm_email: typed.trim() } });
-      setFlash({ success: `${u.name} was deleted permanently${r.data.prescriptions_removed ? ` together with ${r.data.prescriptions_removed} prescription(s)` : ""}.` });
+      setFlash({ success: r.data.prescriptions_removed ? t("{name} was deleted permanently together with {n} prescription(s).", { name: u.name, n: r.data.prescriptions_removed }) : t("{name} was deleted permanently.", { name: u.name }) });
       setError("");
       return true; // the ash animation plays, then the list reloads (see AshBurstButton)
     } catch (e) { setError(e.message); return false; }
@@ -272,6 +274,7 @@ function Automation() {
 
 function CreateAccount({ done }) {
   const { call } = useAuth();
+  const { t } = useI18n();
   const [role, setRole] = useState("DOCTOR");
   const [pharmacies, setPharmacies] = useState([]);
   const [f, setF] = useState({ name: "", email: "", password: "", phone: "", license_number: "", specialization: "", pharmacy_id: "" });
@@ -284,7 +287,7 @@ function CreateAccount({ done }) {
     const body = { role, name: f.name.trim(), email: f.email.trim(), password: f.password, phone: f.phone.trim() || undefined };
     if (role === "DOCTOR") Object.assign(body, { license_number: f.license_number.trim(), specialization: f.specialization.trim() });
     else body.pharmacy_id = Number(f.pharmacy_id);
-    try { await call("/admin/users", { method: "POST", body }); done(`${ROLE_TEXT[role]} account created for ${f.name}. Give them the temporary password and ask them to change it.`); }
+    try { await call("/admin/users", { method: "POST", body }); done(t("{role} account created for {name}. Give them the temporary password and ask them to change it.", { role: t(ROLE_TEXT[role]), name: f.name })); }
     catch (err) { setError(err.message); }
   }
   return (

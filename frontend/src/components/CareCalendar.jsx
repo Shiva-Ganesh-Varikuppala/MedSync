@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { Notice, Panel } from "./ui";
 import { downloadFile } from "./download";
 import "./CareCalendar.css";
@@ -25,14 +26,15 @@ function rangeFor(view, cursor) {
   return { start, end: addDays(start, 41) };
 }
 
-function titleFor(view, cursor, range) {
-  if (view === "month") return cursor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const f = (d, y) => d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) });
+function titleFor(view, cursor, range, locale) {
+  if (view === "month") return cursor.toLocaleDateString(locale, { month: "long", year: "numeric" });
+  const f = (d, y) => d.toLocaleDateString(locale, { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) });
   return `${f(range.start)} – ${f(range.end, true)}`;
 }
 
 export default function CareCalendar() {
   const { call } = useAuth();
+  const { t, locale } = useI18n();
   const today = keyOf(new Date());
   const [view, setView] = useState("month");
   const [cursor, setCursor] = useState(() => new Date());
@@ -84,7 +86,7 @@ export default function CareCalendar() {
             <button className="secondary" onClick={goToday}>Today</button>
             <button className="secondary" onClick={() => step(1)} aria-label={view === "month" ? "Next month" : "Next week"}>›</button>
           </div>
-          <h3 className="cal-title" aria-live="polite">{titleFor(view, cursor, range)}</h3>
+          <h3 className="cal-title" aria-live="polite">{titleFor(view, cursor, range, locale)}</h3>
           <div className="cal-nav" role="group" aria-label="Calendar view">
             <button className={view === "month" ? "" : "secondary"} onClick={() => setView("month")}>Month</button>
             <button className={view === "week" ? "" : "secondary"} onClick={() => setView("week")}>Week</button>
@@ -105,7 +107,7 @@ export default function CareCalendar() {
             const doses = by.doses[k] || [], appts = (by.appts[k] || []).filter((a) => a.status !== "DECLINED" && a.status !== "CANCELLED");
             const out = view === "month" && d.getMonth() !== cursor.getMonth();
             const cls = ["cal-cell", out ? "out" : "", k === today ? "today" : "", k === selected ? "selected" : ""].join(" ").trim();
-            const label = `${d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}: ${doses.length} dose${doses.length === 1 ? "" : "s"}, ${appts.length} appointment${appts.length === 1 ? "" : "s"}`;
+            const label = `${d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}: ${t("{n} doses", { n: doses.length })}, ${t("{n} appointments", { n: appts.length })}`;
             return (
               <button key={k} role="gridcell" className={cls} onClick={() => setSelected(k)} aria-label={label} aria-pressed={k === selected}>
                 <span className="cal-num">{d.getDate()}</span>
@@ -131,7 +133,7 @@ export default function CareCalendar() {
         {!data && !error && <p className="muted">Loading…</p>}
       </Panel>
 
-      <Panel title={parse(selected).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>
+      <Panel title={parse(selected).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>
         <DayDetail
           doses={by.doses[selected] || []} appts={by.appts[selected] || []} starts={by.starts[selected] || []} ends={by.ends[selected] || []}
           now={now} busy={busy} answer={answer} loaded={!!data}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { Notice, Panel } from "./ui";
 import "./CareCalendar.css";
 import "./CalendarShell.css";
@@ -23,14 +24,15 @@ function rangeFor(view, cursor) {
   return { start, end: addDays(start, 41) };
 }
 
-function titleFor(view, cursor, range) {
-  if (view === "month") return cursor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const f = (d, y) => d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) });
+function titleFor(view, cursor, range, locale) {
+  if (view === "month") return cursor.toLocaleDateString(locale, { month: "long", year: "numeric" });
+  const f = (d, y) => d.toLocaleDateString(locale, { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) });
   return `${f(range.start)} – ${f(range.end, true)}`;
 }
 
 export default function CalendarShell({ title, path, legend, cell, detail, empty = "Nothing scheduled for this day.", hasItems }) {
   const { call } = useAuth();
+  const { locale } = useI18n();
   const today = keyOf(new Date());
   const [view, setView] = useState("month");
   const [cursor, setCursor] = useState(() => new Date());
@@ -64,7 +66,7 @@ export default function CalendarShell({ title, path, legend, cell, detail, empty
             <button className="secondary" onClick={goToday}>Today</button>
             <button className="secondary" onClick={() => step(1)} aria-label={view === "month" ? "Next month" : "Next week"}>›</button>
           </div>
-          <h3 className="cal-title" aria-live="polite">{titleFor(view, cursor, range)}</h3>
+          <h3 className="cal-title" aria-live="polite">{titleFor(view, cursor, range, locale)}</h3>
           <div className="cal-nav" role="group" aria-label="Calendar view">
             <button className={view === "month" ? "" : "secondary"} onClick={() => setView("month")}>Month</button>
             <button className={view === "week" ? "" : "secondary"} onClick={() => setView("week")}>Week</button>
@@ -79,7 +81,7 @@ export default function CalendarShell({ title, path, legend, cell, detail, empty
             const c = data ? cell(data, k) : { label: "", marks: null, lines: null };
             const out = view === "month" && d.getMonth() !== cursor.getMonth();
             const cls = ["cal-cell", out ? "out" : "", k === today ? "today" : "", k === selected ? "selected" : ""].join(" ").trim();
-            const label = `${d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}${c.label ? `: ${c.label}` : ""}`;
+            const label = `${d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}${c.label ? `: ${c.label}` : ""}`;
             return (
               <button key={k} role="gridcell" className={cls} onClick={() => setSelected(k)} aria-label={label} aria-pressed={k === selected}>
                 <span className="cal-num">{d.getDate()}</span>
@@ -91,7 +93,7 @@ export default function CalendarShell({ title, path, legend, cell, detail, empty
         {!data && !error && <p className="muted">Loading…</p>}
       </Panel>
 
-      <Panel title={parse(selected).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>
+      <Panel title={parse(selected).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>
         {data && hasItems && !hasItems(data, selected) ? <p className="muted">{empty}</p> : data ? detail(data, selected, { reload: load, now: new Date(), setError }) : null}
       </Panel>
     </>

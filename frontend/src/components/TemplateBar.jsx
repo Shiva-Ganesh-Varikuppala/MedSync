@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { Notice } from "./ui";
 import { confirmDialog } from "./Dialog";
 
@@ -12,6 +13,7 @@ const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.pa
 // onApply({ diagnosis, notes, items }) fills the prescription form; dates start today.
 export default function TemplateBar({ items, diagnosis, notes, onApply }) {
   const { call } = useAuth();
+  const { t: tr } = useI18n();
   const [templates, setTemplates] = useState([]);
   const [chosen, setChosen] = useState("");
   const [name, setName] = useState("");
@@ -63,7 +65,7 @@ export default function TemplateBar({ items, diagnosis, notes, onApply }) {
       <div className="inline">
         <select aria-label="Template" value={chosen} onChange={(e) => setChosen(e.target.value)}>
           <option value="">{templates.length ? "Choose a template…" : "No templates yet"}</option>
-          {templates.map((t) => <option key={t.template_id} value={t.template_id}>{t.name} ({t.items.length} medicine{t.items.length === 1 ? "" : "s"})</option>)}
+          {templates.map((t) => <option key={t.template_id} value={t.template_id}>{`${t.name} (${tr(t.items.length === 1 ? "{n} medicine" : "{n} medicines", { n: t.items.length })})`}</option>)}
         </select>
         <button type="button" disabled={!picked} onClick={apply}>Use template</button>
         <button type="button" className="danger-soft" disabled={!picked} onClick={remove}>Delete</button>

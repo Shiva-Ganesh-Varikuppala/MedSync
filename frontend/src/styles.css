@@ -400,12 +400,66 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 .theme-fab { position: fixed; top: 1rem; right: 1rem; z-index: 60; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--indigo-deep); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .theme-fab:hover:not(:disabled), .theme-round:hover:not(:disabled) { background: var(--tint); box-shadow: var(--shadow); }
 .theme-round { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--indigo-deep); border: 1px solid var(--line); box-shadow: var(--shadow); flex-shrink: 0; }
+/* Day / night switch */
+.daynight { --dn-w: 88px; --dn-h: 42px; --dn-k: 34px; --dn-pad: 4px; display: inline-flex; align-items: center; gap: 0.8rem; padding: 0; background: transparent; border: 0; box-shadow: none; color: var(--ink); cursor: pointer; flex-shrink: 0; }
+.daynight:hover:not(:disabled) { background: transparent; box-shadow: none; transform: none; }
+.daynight:focus-visible { outline: 3px solid color-mix(in srgb, var(--indigo, #7b5cf0) 60%, transparent); outline-offset: 3px; border-radius: 999px; }
+/* Floating placement (sign-in and public pages): pinned to the top-left corner, clear of the language picker on the right. */
+.daynight-fab { position: fixed; top: 1rem; left: 1.2rem; z-index: 60; }
+.dn-track { position: relative; width: var(--dn-w); height: var(--dn-h); overflow: hidden; border-radius: 999px; background: linear-gradient(180deg, #7cc4f5, #bfe3fb); box-shadow: inset 0 2px 5px rgba(20, 50, 90, 0.28); transition: background 0.4s ease; }
+.is-night .dn-track { background: linear-gradient(90deg, #000 0%, #0b0b12 35%, #2c2c34 100%); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7); }
+/* clouds (day) */
+.dn-clouds i { position: absolute; background: #fff; border-radius: 99px; opacity: 0.95; transition: opacity 0.3s ease, transform 0.4s ease; }
+.dn-clouds i:nth-child(1) { width: 26px; height: 9px; right: 12px; bottom: 7px; box-shadow: -8px -5px 0 -1px #fff, 6px -4px 0 -2px #fff; }
+.dn-clouds i:nth-child(2) { width: 16px; height: 6px; right: 30px; top: 9px; opacity: 0.7; }
+.is-night .dn-clouds i { opacity: 0; transform: translateY(14px); }
+/* stars (night) */
+.dn-stars { position: absolute; inset: 0; opacity: 0; transition: opacity 0.4s ease 0.1s; }
+.is-night .dn-stars { opacity: 1; }
+.dn-star { position: absolute; color: #fff; }
+.dn-star.s1 { width: 13px; height: 13px; left: 22px; top: 8px; }
+.dn-star.s2 { width: 16px; height: 16px; left: 40px; top: 3px; }
+.dn-star.s3 { width: 9px; height: 9px; left: 30px; bottom: 6px; }
+.dn-stars .dot { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; }
+.dn-stars .d1 { left: 12px; top: 22px; }
+.dn-stars .d2 { left: 58px; bottom: 9px; }
+/* soft rings trailing the moon */
+.dn-rings i { position: absolute; top: 50%; right: calc(var(--dn-pad) + var(--dn-k) / 2); border-radius: 50%; transform: translate(50%, -50%) scale(0.2); background: rgba(255, 255, 255, 0.08); opacity: 0; transition: opacity 0.4s ease, transform 0.4s ease; }
+.dn-rings i:nth-child(1) { width: 56px; height: 56px; }
+.dn-rings i:nth-child(2) { width: 76px; height: 76px; }
+.dn-rings i:nth-child(3) { width: 98px; height: 98px; }
+.is-night .dn-rings i { opacity: 1; transform: translate(50%, -50%) scale(1); }
+/* the knob: sun by day, moon by night */
+.dn-knob { position: absolute; top: var(--dn-pad); left: var(--dn-pad); width: var(--dn-k); height: var(--dn-k); border-radius: 50%; transition: transform 0.35s cubic-bezier(0.3, 1.2, 0.5, 1); }
+.is-night .dn-knob { transform: translateX(calc(var(--dn-w) - var(--dn-k) - var(--dn-pad) * 2)); }
+.dn-sun, .dn-moon { position: absolute; inset: 0; border-radius: 50%; transition: opacity 0.3s ease, transform 0.4s ease; }
+.dn-sun { background: radial-gradient(circle at 35% 30%, #ffe27a, #ffb52e); box-shadow: 0 0 0 4px rgba(255, 220, 110, 0.35), 0 0 0 9px rgba(255, 220, 110, 0.18), 0 2px 6px rgba(120, 70, 0, 0.35); }
+.dn-moon { background: #dcdce0; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); opacity: 0; transform: rotate(-40deg) scale(0.6); }
+.is-night .dn-sun { opacity: 0; transform: scale(0.6); }
+.is-night .dn-moon { opacity: 1; transform: none; }
+.dn-moon i { position: absolute; border-radius: 50%; background: #8a8a92; }
+.dn-moon .c1 { width: 11px; height: 11px; left: 6px; top: 12px; }
+.dn-moon .c2 { width: 8px; height: 8px; right: 6px; top: 5px; }
+.dn-moon .c3 { width: 5px; height: 5px; right: 8px; bottom: 6px; }
+.dn-words { display: inline-flex; align-items: center; gap: 0.5rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 0.85rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); }
+.dn-words i { font-style: normal; opacity: 0.6; }
+.dn-words .on { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .dn-track, .dn-knob, .dn-sun, .dn-moon, .dn-clouds i, .dn-stars, .dn-rings i { transition: none; } }
 .topbar-right { display: flex; align-items: center; gap: 0.7rem; }
 
 /* Top-bar search */
-.searchbox { position: relative; display: flex; align-items: center; }
-.searchbox > svg { position: absolute; left: 0.8rem; color: var(--ink-soft); pointer-events: none; }
-.searchbox input { width: 230px; padding-left: 2.4rem; border-radius: 999px; background: var(--surface); }
+/* Bold pill search: heavy outline, warm paper fill, lime "Go" button. */
+.searchbox { --sb-ink: #111; --sb-paper: #faf8f2; --sb-lime: #dfff63; position: relative; display: flex; align-items: center; gap: 0.5rem; padding: 0.22rem 0.25rem 0.22rem 0.9rem; background: var(--sb-paper); border: 2px solid var(--sb-ink); border-radius: 999px; color: var(--sb-ink); transition: box-shadow 0.15s ease; }
+.searchbox:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sb-lime) 70%, transparent); }
+.searchbox > svg:first-child { flex: none; color: var(--sb-ink); pointer-events: none; }
+.searchbox input { width: 230px; min-width: 0; flex: 1; padding: 0.45rem 0.2rem; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--sb-ink); outline: none; }
+.searchbox input::placeholder { color: #77746b; opacity: 1; }
+.searchbox .search-clear { flex: none; width: 1.7rem; height: 1.7rem; padding: 0; border-radius: 50%; background: transparent; color: var(--sb-ink); border: 0; box-shadow: none; font-size: 1.2rem; line-height: 1; }
+.searchbox .search-go { flex: none; display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 1rem; border: 2px solid var(--sb-ink); border-radius: 999px; background: var(--sb-lime); color: var(--sb-ink); box-shadow: none; font-weight: 800; font-size: 0.9rem; cursor: pointer; }
+.searchbox .search-go:hover { filter: brightness(0.96); transform: none; }
+:root[data-theme="dark"] .searchbox { --sb-ink: #f4f2ea; --sb-paper: #1c1b2e; }
+:root[data-theme="dark"] .searchbox .search-go { color: #111; }
+:root[data-theme="dark"] .searchbox .search-go svg { color: #111; }
 .search-pop { position: absolute; top: calc(100% + 0.5rem); right: 0; width: min(380px, 92vw); max-height: 60vh; overflow-y: auto; z-index: 30; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 0.5rem; }
 .search-pop > p { margin: 0.6rem; }
 .search-group { margin: 0.5rem 0.6rem 0.2rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }

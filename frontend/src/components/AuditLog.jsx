@@ -8,6 +8,8 @@ const ROLE_TEXT = { DOCTOR: "Doctor", PATIENT: "Patient", PHARMACY_STAFF: "Pharm
 const pretty = (s) => String(s || "").toLowerCase().replace(/_/g, " ");
 const when = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString(); };
 const iso = (d) => d.toLocaleDateString("en-CA"); // local date, not UTC
+const PAGE_SIZE = 25;
+const EMPTY = { q: "", action: "", entity_type: "", from: "", to: "" };
 
 // Admin-only: search and filter who did what. The free-text details are never sent by the server.
 export default function AuditLog() {
@@ -21,33 +23,31 @@ export default function AuditLog() {
   const [error, setError] = useState("");
   const [note, setNote] = useState({});
   const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => setF((cur) => ({ ...cur, [k]: e.target.value }));
+  // Any filter change goes back to page 1.
+  const set = (k) => (e) => { setF((cur) => ({ ...cur, [k]: e.target.value })); setPage(1); };
 
   useEffect(() => { call("/admin/audit/facets").then((r) => setFacets(r.data)).catch(() => {}); }, [call]);
 
   const query = useCallback((p) => {
-    const x = new URLSearchParams({ page: p, limit: 50 });
+    const x = new URLSearchParams({ page: p, limit: PAGE_SIZE });
     for (const [k, v] of Object.entries(f)) if (v.trim()) x.set(k, v.trim());
     return x;
   }, [f]);
 
-  // Reload from page 1 whenever a filter changes (search text is debounced). The newest request wins.
+  // Load the open page (search text is debounced). The newest request wins.
   useEffect(() => {
     let current = true;
     setLoading(true);
     const t = setTimeout(() => {
-      call(`/admin/audit?${query(1)}`)
-        .then((r) => { if (!current) return; setRows(r.data.items); setMore(r.data.has_more); setPage(1); setError(""); })
+      call(`/admin/audit?${query(page)}`)
+        .then((r) => { if (!current) return; setRows(r.data.items); setMore(r.data.has_more); setError(""); })
         .catch((e) => { if (current) setError(e.message); })
         .finally(() => { if (current) setLoading(false); });
     }, 250);
     return () => { current = false; clearTimeout(t); };
-  }, [call, query]);
+  }, [call, query, page]);
 
-  async function loadMore() {
-    try { const r = await call(`/admin/audit?${query(page + 1)}`); setRows((cur) => cur.concat(r.data.items)); setMore(r.data.has_more); setPage(page + 1); }
-    catch (e) { setError(e.message); }
-  }
+  const goTo = (p) => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   // The CSV export covers a date range; it uses the From/To above, or the last 30 days when they are empty.
   async function exportCsv() {
@@ -76,7 +76,7 @@ export default function AuditLog() {
         <label>To<input type="date" value={f.to} min={f.from || undefined} onChange={set("to")} /></label>
       </div>
       <div className="actions">
-        {filtered && <button className="secondary small" onClick={() => setF({ q: "", action: "", entity_type: "", from: "", to: "" })}>Clear filters</button>}
+        {filtered && <button className="secondary small" onClick={() => { setF(EMPTY); setPage(1); }}>Clear filters</button>}
         <button className="secondary small" disabled={busy} onClick={exportCsv}>{busy ? "Preparing…" : "Download CSV"}</button>
       </div>
       <Notice error={error} />
@@ -99,7 +99,18 @@ export default function AuditLog() {
           </table>
         </div>
       )}
-      {more && <button className="secondary" onClick={loadMore}>Load more</button>}
+      {(page > 1 || more) && (
+        <nav className="audit-pager" aria-label="Audit log pages">
+          <button className="secondary small" disabled={page <= 1 || loading} onClick={() => goTo(page - 1)}>Previous</button>
+          {page > 2 && <button className="secondary small" disabled={loading} onClick={() => goTo(1)} aria-label="First page">1</button>}
+          {page > 3 && <span className="muted" aria-hidden="true">…</span>}
+          {page > 1 && <button className="secondary small" disabled={loading} onClick={() => goTo(page - 1)}>{page - 1}</button>}
+          <button className="small" aria-current="page" disabled>{page}</button>
+          {more && <button className="secondary small" disabled={loading} onClick={() => goTo(page + 1)}>{page + 1}</button>}
+          <button className="secondary small" disabled={!more || loading} onClick={() => goTo(page + 1)}>Next</button>
+          <span className="muted small">{`${(page - 1) * PAGE_SIZE + 1}–${(page - 1) * PAGE_SIZE + rows.length}`}</span>
+        </nav>
+      )}
     </Panel>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
+import GlassClock from "./GlassClock";
 import "./Overview.css";
 
 // "At a glance" home screens: a row of cards per role. Every card loads on its own (a failure in one never blanks the others),
@@ -21,7 +22,6 @@ function rel(d, t, locale, now = new Date()) {
   return t("{day} at {time}", { day: shortDay(d, locale), time: hhmm(d) });
 }
 const greeting = (t) => { const h = new Date().getHours(); return h < 12 ? t("Good morning") : h < 17 ? t("Good afternoon") : t("Good evening"); };
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const ICON = {
   clock: "M12 6v6l4 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
@@ -43,7 +43,7 @@ function Glance({ tone, icon, value, label: rawLabel, hint: rawHint, onClick, at
   const loading = value === null;
   return (
     <button type="button" className={`glance g-${tone}${attention ? " attn" : ""}`} onClick={onClick}
-      aria-label={loading ? `${label}: loading` : `${label}: ${value}${hint ? `. ${hint}` : ""}`}>
+      aria-label={loading ? `${label}: ${t("Loading")}` : `${label}: ${value}${hint ? `. ${hint}` : ""}`}>
       <span className="glance-icon" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[icon]} /></svg>
       </span>
@@ -75,7 +75,7 @@ function useGlances(make, deps = []) {
   return { read, hintOf, raw };
 }
 
-function Frame({ title, subtitle, children }) {
+function Frame({ title, subtitle, lead, children }) {
   const { user } = useAuth();
   const { t } = useI18n();
   const first = (user?.name || "").replace(/^Dr\.?\s*/i, "").split(" ")[0];
@@ -85,6 +85,7 @@ function Frame({ title, subtitle, children }) {
         <h2>{greeting(t)}{first ? `, ${first}` : ""}</h2>
         <p className="muted">{t(subtitle)}</p>
       </div>
+      {lead}
       <section className="glances" aria-label={t(title)}>{children}</section>
     </>
   );
@@ -103,8 +104,10 @@ export function PatientOverview({ go }) {
   const nextDose = (rem) => rem.filter((r) => r.status === "PENDING" && at(r.scheduled_at) >= now).sort((a, b) => at(a.scheduled_at) - at(b.scheduled_at))[0];
   const nextAppt = (rows) => rows.filter((a) => ["REQUESTED", "CONFIRMED"].includes(a.status) && !a.is_past).sort((a, b) => at(a.scheduled_at) - at(b.scheduled_at))[0];
   const due = g.raw("due");
+  const upNext = g.raw("rem") ? nextDose(g.raw("rem")) : null;
   return (
-    <Frame title="Your day at a glance" subtitle="Here is what needs you today.">
+    <Frame title="Your day at a glance" subtitle="Here is what needs you today."
+      lead={<GlassClock dueCount={due ? due.length : 0} next={upNext ? { name: upNext.medicine_name, at: upNext.scheduled_at } : null} />}>
       <Glance tone="orange" icon="check" attention={!!due && due.length > 0} onClick={() => go("today")}
         value={g.read("due", (d) => d.length)} label="Doses to confirm" hint={g.hintOf("due", (d) => (d.length ? "Tap to answer them" : "You are all caught up"))} />
       <Glance tone="purple" icon="clock" onClick={() => go("calendar")}
@@ -123,6 +126,7 @@ export function PatientOverview({ go }) {
 }
 
 export function DoctorOverview({ go }) {
+  const { t: tr } = useI18n();
   const today = ymd(new Date()), weekEnd = ymd(plusDays(6));
   const g = useGlances((call) => ({
     appts: call("/appointments?when=upcoming&limit=50").then((r) => r.data),
@@ -137,13 +141,13 @@ export function DoctorOverview({ go }) {
     <Frame title="Your practice at a glance" subtitle="Appointments, requests and prescriptions that need you.">
       <Glance tone="purple" icon="calendar" onClick={() => go("schedule")}
         value={g.read("appts", (rows) => todays(rows).length)} label="Appointments today"
-        hint={g.hintOf("appts", (rows) => { const t = todays(rows).find((a) => at(a.scheduled_at) >= new Date()) || todays(rows)[0]; return t ? `Next: ${hhmm(at(t.scheduled_at))} · ${t.patient_name}` : "Nothing scheduled today"; })} />
+        hint={g.hintOf("appts", (rows) => { const n = todays(rows).find((a) => at(a.scheduled_at) >= new Date()) || todays(rows)[0]; return n ? tr("Next: {time} · {name}", { time: hhmm(at(n.scheduled_at)), name: n.patient_name }) : "Nothing scheduled today"; })} />
       <Glance tone="orange" icon="inbox" attention={requests > 0} onClick={() => go("appts")}
         value={g.read("appts", (rows) => rows.filter((a) => a.status === "REQUESTED").length)} label="Requests to answer"
         hint={g.hintOf("appts", (rows) => (rows.some((a) => a.status === "REQUESTED") ? "Confirm or decline them" : "No pending requests"))} />
       <Glance tone="yellow" icon="file" onClick={() => go("mine")}
         value={g.read("mine", (rows) => rows.filter((r) => r.status === "ACTIVE").length)} label="Waiting for the pharmacy"
-        hint={g.hintOf("mine", (rows) => `${plural(rows.length, "prescription")} written in total`)} />
+        hint={g.hintOf("mine", (rows) => tr(rows.length === 1 ? "{n} prescription written in total" : "{n} prescriptions written in total", { n: rows.length }))} />
       <Glance tone="blue" icon="users" onClick={() => go("schedule")}
         value={g.read("sched", (d) => d.followups.length)} label="Courses ending this week"
         hint={g.hintOf("sched", (d) => (d.followups.length ? "Consider a follow-up" : "No follow-ups due"))} />
@@ -155,6 +159,7 @@ export function DoctorOverview({ go }) {
 }
 
 export function PharmacyOverview({ pid, go }) {
+  const { t: tr } = useI18n();
   const g = useGlances((call) => ({
     pending: call(`/pharmacies/${pid}/prescriptions/pending`).then((r) => r.data),
     low: call(`/pharmacies/${pid}/low-stock`).then((r) => r.data),
@@ -172,7 +177,7 @@ export function PharmacyOverview({ pid, go }) {
       <Glance tone="yellow" icon="clock" onClick={() => go("calendar")}
         value={g.read("inv", (s) => s.expiring_soon)} label="Batches expiring soon" hint={g.hintOf("inv", () => "See them in the expiry calendar")} />
       <Glance tone="purple" icon="box" attention={!!inv && inv.expired > 0} onClick={() => go("inventory")}
-        value={g.read("inv", (s) => s.expired)} label="Expired batches" hint={g.hintOf("inv", (s) => (s.expired ? "Remove them from the inventory" : `${plural(s.batches, "batch", "batches")} in stock`))} />
+        value={g.read("inv", (s) => s.expired)} label="Expired batches" hint={g.hintOf("inv", (s) => (s.expired ? "Remove them from the inventory" : tr(s.batches === 1 ? "{n} batch in stock" : "{n} batches in stock", { n: s.batches })))} />
     </Frame>
   );
 }

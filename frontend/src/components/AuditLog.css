@@ -1,3 +1,5 @@
+.audit-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 1rem; }
+.audit-pager button { min-width: 2.2rem; }
 .audit-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0; }
 .audit-filters > input, .audit-filters > select { width: auto; flex: 1 1 200px; min-width: 0; max-width: 100%; margin: 0; }
 .audit-filters > input.filter { flex: 2 1 260px; }
