@@ -18,6 +18,9 @@ import { usePath } from "./router";
 import { LanguageSwitcher, useI18n } from "./i18n";
 import Tour from "./components/Tour";
 import "./admin-glass.css";
+import "./consistency.css";
+import "./bold.css";
+import "./mobile.css";
 
 const TITLES = { DOCTOR: "Doctor workspace", PATIENT: "Patient care", PHARMACY_STAFF: "Pharmacy inventory", ADMIN: "Administration" };
 const ROLE_TEXT = { DOCTOR: "Doctor", PATIENT: "Patient", PHARMACY_STAFF: "Pharmacy staff", ADMIN: "Administrator" };
@@ -64,11 +67,6 @@ export default function App() {
             <button onClick={() => window.dispatchEvent(new Event("medsync:tour"))}><Icon d={ICONS.help} />{t("Take a tour")}</button>
             <button onClick={() => { navigate(""); signOut(); }}><Icon d={ICONS.out} />{t("Sign out")}</button>
           </nav>
-          <div className="promo">
-            <i className="cap" aria-hidden="true"><b /></i>
-            <p>{t("Update your details or change your password.")}</p>
-            <button onClick={() => navigate("profile")}>{t("Settings")}</button>
-          </div>
         </aside>
         <div className="content">
           <header className="topbar">

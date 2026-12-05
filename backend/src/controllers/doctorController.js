@@ -1,10 +1,14 @@
 const pool = require("../config/database");
-const { notFound } = require("../utils/httpError");
+const { notFound, conflict } = require("../utils/httpError");
 const { likeEscape, pagination, toInt, toText } = require("../utils/validate");
 const { writeAudit } = require("../utils/audit");
 const prescriptions = require("../services/prescriptionService");
 const { currentMedicines } = require("../services/patientMedicineService");
 const risk = require("../services/riskService");
+const notifications = require("../services/notificationService");
+
+const NUDGE_GAP_HOURS = 12;   // one nudge per patient per doctor in this time, so nobody is pestered
+const NUDGE_TEXT = "Your doctor is checking in. Please keep taking your medicines on time, and open MedSync to confirm your doses.";
 
 async function me(req, res) {
     const [rows] = await pool.execute("SELECT d.doctor_id, u.user_id, u.name, u.email, u.phone, d.license_number, d.specialization FROM doctors d JOIN users u ON u.user_id = d.user_id WHERE d.doctor_id = ?", [req.user.doctorId]);
@@ -70,5 +74,33 @@ async function atRisk(req, res) {
     await writeAudit({ userId: req.user.id, action: "RISK_LIST_VIEW", entityType: "doctor", entityId: req.user.doctorId, ip: req.ip });
     res.json({ success: true, message: "Adherence risk retrieved successfully", data });
 }
+// A short note from the doctor to one of their patients who has a current prescription (shown in the patient's notifications,
+// and sent by email when email is set up). Meant for the risk list: "this patient is slipping, remind them".
+async function nudge(req, res) {
+    const patientId = toInt(req.params.patientId, "patientId");
+    const doctorId = req.user.doctorId;
+    const message = toText(req.body && req.body.message, "message", { required: false, min: 3, max: 300 }) || NUDGE_TEXT;
+    const [rows] = await pool.execute(
+        `SELECT u.user_id, u.name, u.email
+           FROM patients p JOIN users u ON u.user_id = p.user_id AND u.is_active = 1
+          WHERE p.patient_id = ?
+            AND EXISTS (SELECT 1 FROM prescriptions x
+                         WHERE x.patient_id = p.patient_id AND x.doctor_id = ? AND x.status IN ('ACTIVE', 'DISPENSED')
+                           AND EXISTS (SELECT 1 FROM prescription_items pi WHERE pi.prescription_id = x.prescription_id AND pi.end_date >= CURDATE()))`,
+        [patientId, doctorId]
+    );
+    // Someone who is not this doctor's patient looks exactly like a patient that does not exist.
+    if (!rows.length) throw notFound("Patient not found");
+    const patient = rows[0];
+    const title = `A note from Dr. ${String(req.user.name || "your doctor").replace(/^Dr\.?\s*/i, "")}`;
+    const [recent] = await pool.execute(
+        "SELECT 1 FROM notifications WHERE user_id = ? AND title = ? AND sent_at >= DATE_SUB(NOW(), INTERVAL ? HOUR) LIMIT 1",
+        [patient.user_id, title, NUDGE_GAP_HOURS]
+    );
+    if (recent.length) throw conflict(`You already sent ${patient.name} a reminder in the last ${NUDGE_GAP_HOURS} hours.`);
+    const sent = await notifications.dispatch({ userId: patient.user_id, channel: "EMAIL", recipient: patient.email, title, message });
+    await writeAudit({ userId: req.user.id, action: "ADHERENCE_NUDGE", entityType: "patient", entityId: patientId, ip: req.ip });
+    res.status(201).json({ success: true, message: "Reminder sent", data: { notification_id: sent.notification_id, patient_id: patientId, status: sent.status } });
+}
 async function myPrescriptions(req, res) { res.json({ success: true, message: "Prescriptions retrieved successfully", data: await prescriptions.forDoctor(req.user.doctorId) }); }
-module.exports = { atRisk, me, myPatients, myPrescriptions, patient, patientCurrentMedicines, patientPrescriptions, patients };
+module.exports = { atRisk, me, myPatients, nudge, myPrescriptions, patient, patientCurrentMedicines, patientPrescriptions, patients };

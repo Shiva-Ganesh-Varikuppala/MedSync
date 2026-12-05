@@ -29,6 +29,11 @@ router.get("/external/properties/:rxcui", authenticate, asyncHandler(async (req,
     });
 }));
 
+// Plain-language information (what it is for, how to take it, what to watch for): ?lang=en|hi|te
+router.get("/:medicineId/info", authenticate, asyncHandler(async (req, res) => {
+    res.json({ success: true, message: "Medicine information retrieved successfully", data: await require("../services/medicineInfoService").get(req.params.medicineId, req.query.lang) });
+}));
+
 router.get("/search", authenticate, asyncHandler(controller.search));
 router.get("/", authenticate, asyncHandler(controller.list));
 router.get("/:medicineId", authenticate, asyncHandler(controller.get));

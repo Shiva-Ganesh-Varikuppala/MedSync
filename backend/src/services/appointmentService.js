@@ -88,6 +88,41 @@ async function request(user, body) {
     return a;
 }
 
+// A doctor books a follow-up for one of their own patients (someone they have written a prescription for).
+// It is confirmed straight away, because the doctor chose the time, and the patient is told by notification and email.
+async function followUp(user, body) {
+    if (user.role !== "DOCTOR") throw new HttpError(403, "Only doctors can book a follow-up");
+    const patientId = toInt(body.patient_id, "patient_id");
+    const note = toText(body.reason, "reason", { required: false, min: 3, max: 230 });
+    const reason = note ? `Follow-up: ${note}` : "Follow-up visit";
+    const slot = parseSlot(body.scheduled_at);
+    await assertBookable(slot);
+    const [[p]] = await pool.query(
+        `SELECT u.user_id, u.email FROM patients p JOIN users u ON u.user_id = p.user_id AND u.is_active = 1
+          WHERE p.patient_id = ? AND EXISTS (SELECT 1 FROM prescriptions x WHERE x.patient_id = p.patient_id AND x.doctor_id = ?)`, [patientId, user.doctorId]);
+    if (!p) throw notFound("Patient not found");   // not this doctor's patient looks the same as no such patient
+    const conn = await pool.getConnection();
+    let id;
+    try {
+        await conn.beginTransaction();
+        // Lock this doctor's rows so two bookings for one slot cannot both pass the check.
+        await conn.query("SELECT appointment_id FROM appointments WHERE doctor_id = ? FOR UPDATE", [user.doctorId]);
+        if (await doctorBusy(conn, user.doctorId, slot)) throw conflict("You already have a confirmed appointment at that time.");
+        if (await patientBusy(conn, patientId, slot)) throw conflict("The patient already has an appointment at that time.");
+        const [res] = await conn.query("INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, status) VALUES (?, ?, ?, ?, 'CONFIRMED')", [patientId, user.doctorId, slot, reason]);
+        id = res.insertId;
+        await conn.commit();
+    } catch (err) {
+        await conn.rollback();
+        throw err;
+    } finally {
+        conn.release();
+    }
+    const a = await load(id);
+    tell(p.user_id, p.email, "Follow-up appointment booked", `Dr. ${a.doctor_name} booked a follow-up for you on ${a.scheduled_at}. ${reason}`);
+    return a;
+}
+
 async function list(user, query) {
     const { limit, offset } = pagination(query, { defaultLimit: 20, maxLimit: 50 });
     const where = [user.role === "PATIENT" ? "a.patient_id = ?" : "a.doctor_id = ?"];
@@ -159,4 +194,4 @@ async function decide(user, id, action, body = {}) {
     return out;
 }
 
-module.exports = { doctors, request, list, cancel, decide, STATUSES };
+module.exports = { doctors, request, followUp, list, cancel, decide, STATUSES };

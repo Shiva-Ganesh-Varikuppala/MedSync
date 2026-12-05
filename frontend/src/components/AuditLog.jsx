@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { Notice, Panel } from "./ui";
 import { downloadFile } from "./download";
+import Skeleton from "./Skeleton";
 import "./AuditLog.css";
 
 const ROLE_TEXT = { DOCTOR: "Doctor", PATIENT: "Patient", PHARMACY_STAFF: "Pharmacy staff", ADMIN: "Admin" };
@@ -23,6 +24,7 @@ export default function AuditLog() {
   const [error, setError] = useState("");
   const [note, setNote] = useState({});
   const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);   // "Try again" bumps this to load once more
   // Any filter change goes back to page 1.
   const set = (k) => (e) => { setF((cur) => ({ ...cur, [k]: e.target.value })); setPage(1); };
 
@@ -45,7 +47,7 @@ export default function AuditLog() {
         .finally(() => { if (current) setLoading(false); });
     }, 250);
     return () => { current = false; clearTimeout(t); };
-  }, [call, query, page]);
+  }, [call, query, page, tick]);
 
   const goTo = (p) => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
@@ -79,9 +81,9 @@ export default function AuditLog() {
         {filtered && <button className="secondary small" onClick={() => { setF(EMPTY); setPage(1); }}>Clear filters</button>}
         <button className="secondary small" disabled={busy} onClick={exportCsv}>{busy ? "Preparing…" : "Download CSV"}</button>
       </div>
-      <Notice error={error} />
+      <Notice error={error} onRetry={() => setTick((n) => n + 1)} />
       <Notice {...note} />
-      {loading && !rows.length ? <p className="muted">Loading…</p> : !rows.length ? <p className="muted">No entries match.</p> : (
+      {loading && !rows.length ? (!error && <Skeleton rows={6} />) : !rows.length ? <p className="muted">No entries match.</p> : (
         <div className="audit-wrap">
           <table className="audit-table">
             <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Record</th><th>IP address</th></tr></thead>

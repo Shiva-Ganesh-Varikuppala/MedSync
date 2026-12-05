@@ -2,6 +2,8 @@
 
 /* ── Aurora background ──────────────────────────────────── */
 .auth-bg { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+/* WebGL light rays from the top-right corner; they sit behind the soft colour blobs. */
+.auth-bg > .side-rays { position: absolute; inset: 0; }
 .auth-bg > span { position: absolute; border-radius: 50%; will-change: transform; transition: translate 1.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .auth-bg .b1 { translate: calc(var(--mx, 0) * -28px) calc(var(--my, 0) * -22px); }
 .auth-bg .b2 { translate: calc(var(--mx, 0) * 36px) calc(var(--my, 0) * 28px); }

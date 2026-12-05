@@ -25,6 +25,14 @@
 .dt-now::after { content: ""; grid-column: 3; height: 2px; background: linear-gradient(90deg, var(--coral), transparent); border-radius: 2px; }
 .dt-now span { grid-column: 1; grid-row: 1; text-align: right; font-size: 0.72rem; font-weight: 800; color: var(--coral); white-space: nowrap; }
 
+/* Progress and answer buttons on the timeline */
+.dt-progress { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.9rem; color: var(--ink-soft); font-weight: 700; }
+.dt-bar { flex: 1; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.dt-bar span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--indigo), #17855a); transition: width 0.5s ease; }
+.dt-actions { flex-basis: 100%; display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.dt-actions button { flex: 1; min-height: 46px; font-size: 1rem; font-weight: 800; border-radius: 14px; }
+.dt-undo { margin-left: 0.4rem; font-size: 0.78rem; }
+.dt-item.due .dt-card { background: color-mix(in srgb, var(--indigo) 7%, var(--row)); }
 @keyframes dt-pulse { 0% { box-shadow: 0 0 0 0 var(--focus-ring); } 100% { box-shadow: 0 0 0 10px transparent; } }
 
 /* Timeline on the left, courses (several per row) on the right, so the shorter one does not leave a hole. */
@@ -47,9 +55,11 @@
 .cr-fill { fill: none; stroke: var(--indigo); stroke-width: 7; stroke-linecap: round; transition: stroke-dasharray 0.6s ease; }
 .cr-num { font-weight: 800; font-size: 17px; fill: var(--ink); }
 .cr-left { font-size: 0.8rem; font-weight: 700; color: var(--indigo-deep); }
+.cr.ok .cr-fill { stroke: #17855a; }
+.cr.ok .cr-left { color: var(--green); }
 .cr.soon .cr-fill { stroke: var(--coral); }
 .cr.soon .cr-left { color: var(--amber); }
 .cr.last .cr-fill { stroke: #d83b52; }
 .cr.last .cr-left { color: var(--red); }
 
-@media (prefers-reduced-motion: reduce) { .dt-item.due .dt-dot { animation: none; } .cr-fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dt-item.due .dt-dot { animation: none; } .cr-fill, .dt-bar span { transition: none; } }

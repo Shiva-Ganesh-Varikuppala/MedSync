@@ -134,6 +134,9 @@ export default {
   "Other notification. Puts the notification back": "अन्य सूचना। सूचना को वापस रखता है",
   "New": "नई",
   "Go": "खोजें",
+  "Try again": "फिर कोशिश करें",
+  "Skip": "छोड़ें",
+  "{n} of {total} taken": "{total} में से {n} ली गईं",
   "Day": "दिन",
   "Night": "रात"
 };

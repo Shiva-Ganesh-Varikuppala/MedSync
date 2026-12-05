@@ -21,6 +21,7 @@ function useToday(version) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [today, setToday] = useState(() => keyOf(new Date()));
+  const [tick, setTick] = useState(0);   // retry
   useEffect(() => {
     let stale = false;
     const day = keyOf(new Date());
@@ -28,8 +29,8 @@ function useToday(version) {
       .then((r) => { if (!stale) { setData(r.data); setToday(day); setError(""); } })
       .catch((e) => { if (!stale) setError(e.message); });
     return () => { stale = true; };
-  }, [call, version]);
-  return { data, error, today };
+  }, [call, version, tick]);
+  return { data, error, today, retry: () => setTick((n) => n + 1) };
 }
 
 function useNowMinutes() {
@@ -41,11 +42,19 @@ function useNowMinutes() {
   return now;
 }
 
-export function DayTimeline({ data }) {
+// With `onAnswer(id, status) -> Promise<boolean>`, doses that are due get big Taken / Skip buttons right on the timeline.
+export function DayTimeline({ data, onAnswer }) {
   const { t } = useI18n();
   const now = useNowMinutes();
+  const [working, setWorking] = useState(0);
   const doses = data.reminders;
   if (!doses.length) return <p className="muted">{t("No doses today.")}</p>;
+  const taken = doses.filter((d) => d.status === "TAKEN").length;
+  const answer = async (id, status) => {
+    if (working) return;
+    setWorking(id);
+    try { await onAnswer(id, status); } finally { setWorking(0); }
+  };
   // Put the "now" marker where the current time falls among the doses.
   const entries = [];
   let placed = false;
@@ -55,6 +64,11 @@ export function DayTimeline({ data }) {
   });
   if (!placed) entries.push({ now: true });
   return (
+    <>
+    <div className="dt-progress">
+      <div className="dt-bar" role="progressbar" aria-valuemin={0} aria-valuemax={doses.length} aria-valuenow={taken}><span style={{ width: `${(taken / doses.length) * 100}%` }} /></div>
+      <span className="small">{t("{n} of {total} taken", { n: taken, total: doses.length })}</span>
+    </div>
     <ol className="dt" aria-label={t("Today's timeline")}>
       {entries.map((e) => {
         if (e.now) {
@@ -71,11 +85,21 @@ export function DayTimeline({ data }) {
               <strong>{e.medicine_name}</strong>
               <span className="muted small">{e.dosage}</span>
               <span className={`dt-pill ${state}`}>{late ? t("Due now") : t(STATE[e.status] || e.status)}</span>
+              {onAnswer && (late || e.status === "MISSED") && (
+                <div className="dt-actions">
+                  <button type="button" disabled={working === e.reminder_id} onClick={() => answer(e.reminder_id, "TAKEN")}>{e.status === "MISSED" ? t("I took it late") : `✓ ${t("Taken")}`}</button>
+                  {e.status === "PENDING" && <button type="button" className="secondary" disabled={working === e.reminder_id} onClick={() => answer(e.reminder_id, "SKIPPED")}>{t("Skip")}</button>}
+                </div>
+              )}
+              {onAnswer && (e.status === "TAKEN" || e.status === "SKIPPED") && (
+                <button type="button" className="link dt-undo" disabled={working === e.reminder_id} onClick={() => answer(e.reminder_id, "PENDING")}>{t("Undo")}</button>
+              )}
             </div>
           </li>
         );
       })}
     </ol>
+    </>
   );
 }
 
@@ -84,7 +108,8 @@ function Ring({ course, today }) {
   const total = Math.max(dayNumber(course.end_date) - dayNumber(course.start_date) + 1, 1);
   const done = Math.min(Math.max(dayNumber(today) - dayNumber(course.start_date) + 1, 0), total);
   const left = Math.max(dayNumber(course.end_date) - dayNumber(today), 0);
-  const tone = left === 0 ? "last" : left <= 7 ? "soon" : "ok";
+  // Green while the course has time, orange for the last 3 days (time to refill), red on the last day.
+  const tone = left === 0 ? "last" : left <= 3 ? "soon" : "ok";
   const r = 26, c = 2 * Math.PI * r;
   return (
     <li className={`cr ${tone}`}>
@@ -121,14 +146,14 @@ export function CourseRings({ data, today }) {
 }
 
 // Both panels together.
-export default function DayBoard({ version }) {
+export default function DayBoard({ version, onAnswer }) {
   const { t } = useI18n();
-  const { data, error, today } = useToday(version);
+  const { data, error, today, retry } = useToday(version);
   return (
     <section className="day-board">
       <Panel title={t("Today's timeline")}>
-        <Notice error={error} />
-        {data ? <DayTimeline data={data} /> : !error && <Skeleton rows={3} />}
+        <Notice error={error} onRetry={retry} />
+        {data ? <DayTimeline data={data} onAnswer={onAnswer} /> : !error && <Skeleton rows={3} />}
       </Panel>
       <Panel title={t("My courses")}>
         {data ? <CourseRings data={data} today={today} /> : !error && <Skeleton rows={3} />}

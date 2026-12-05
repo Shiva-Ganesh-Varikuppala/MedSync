@@ -122,7 +122,7 @@ function PhoneVerify({ me, onVerified }) {
   );
 }
 
-// A patient's copy of their own data: everything in one JSON file, or the prescriptions or reminders as a spreadsheet.
+// A patient's copy of their own data: everything in one JSON file, or the prescriptions, reminders or appointments as a spreadsheet.
 function MyData() {
   const { call } = useAuth();
   const [busy, setBusy] = useState("");
@@ -135,12 +135,13 @@ function MyData() {
   }
   return (
     <Panel title="Download my data">
-      <p className="muted small">A copy of your profile, prescriptions and reminders. The file contains health information, so keep it somewhere safe.</p>
+      <p className="muted small">A copy of your profile, prescriptions, reminders and appointments. The file contains health information, so keep it somewhere safe.</p>
       <Notice {...note} />
       <div className="actions">
         <button className="secondary" disabled={!!busy} onClick={() => get("json", "format=json", `medsync-my-data-${day}.json`)}>{busy === "json" ? "Preparing…" : "Everything (JSON)"}</button>
         <button className="secondary" disabled={!!busy} onClick={() => get("rx", "format=csv&part=prescriptions", `medsync-my-prescriptions-${day}.csv`)}>{busy === "rx" ? "Preparing…" : "Prescriptions (CSV)"}</button>
         <button className="secondary" disabled={!!busy} onClick={() => get("rem", "format=csv&part=reminders", `medsync-my-reminders-${day}.csv`)}>{busy === "rem" ? "Preparing…" : "Reminders (CSV)"}</button>
+        <button className="secondary" disabled={!!busy} onClick={() => get("appt", "format=csv&part=appointments", `medsync-my-appointments-${day}.csv`)}>{busy === "appt" ? "Preparing…" : "Appointments (CSV)"}</button>
       </div>
     </Panel>
   );

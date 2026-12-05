@@ -134,6 +134,9 @@ export default {
   "Other notification. Puts the notification back": "మరొక నోటిఫికేషన్. నోటిఫికేషన్‌ను తిరిగి ఉంచుతుంది",
   "New": "కొత్త",
   "Go": "వెళ్ళు",
+  "Try again": "మళ్లీ ప్రయత్నించండి",
+  "Skip": "దాటవేయి",
+  "{n} of {total} taken": "{total}లో {n} తీసుకున్నారు",
   "Day": "పగలు",
   "Night": "రాత్రి"
 };

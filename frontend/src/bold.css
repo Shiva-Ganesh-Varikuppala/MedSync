@@ -1,0 +1,91 @@
+/* One look for the whole app: the bold style of the new search box and day/night switch
+   (heavy ink outline, warm paper fill, lime accent) applied to cards, fields, buttons, tabs and dialogs.
+   Loaded after consistency.css. To go back to the old soft-purple look, remove the import of this file in App.jsx. */
+
+:root {
+  --b-ink: #111;
+  --b-paper: #faf8f2;
+  --b-lime: #dfff63;
+  --b-lime-deep: #cdf24a;
+  --b-line: 2px;
+}
+:root[data-theme="dark"] {
+  --b-ink: #f4f2ea;
+  --b-paper: #1c1b2e;
+  --b-lime: #dfff63;
+  --b-lime-deep: #cdf24a;
+}
+
+/* Cards and panels: outline instead of a soft shadow. */
+.app .card, .app .panel.card, .dialog, .bell-menu, .search-pop {
+  border: var(--b-line) solid var(--b-ink);
+  box-shadow: none;
+}
+.app .panel > h2 { border-bottom: var(--b-line) solid var(--b-ink); }
+
+/* Summary tiles keep their colours and get the same outline. */
+.tile { border: var(--b-line) solid var(--b-ink); }
+.glance { border: var(--b-line) solid var(--b-ink); }
+
+/* Fields */
+.shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .shell select, .shell textarea,
+.dialog input:not([type="checkbox"]):not([type="radio"]), .dialog select, .dialog textarea {
+  border: var(--b-line) solid var(--b-ink);
+  background: var(--b-paper);
+  color: var(--ink);
+}
+.shell input:focus, .shell select:focus, .shell textarea:focus,
+.dialog input:focus, .dialog select:focus, .dialog textarea:focus {
+  outline: 3px solid color-mix(in srgb, var(--b-lime) 80%, transparent);
+  outline-offset: 0;
+}
+
+/* Buttons. Plain buttons are the main action: lime with an ink outline. ".secondary" is outline only.
+   Buttons that carry their own class (cards, chips, tabs, icons) are left alone. */
+.shell button:not([class]), .dialog button:not([class]), .dialog button.go {
+  background: var(--b-lime); color: #111;
+  border: var(--b-line) solid var(--b-ink); border-radius: 999px;
+  box-shadow: none; font-weight: 800;
+}
+.shell button:not([class]):hover:not(:disabled), .dialog button:not([class]):hover:not(:disabled) {
+  background: var(--b-lime-deep); transform: none; box-shadow: none;
+}
+.shell button.secondary, .dialog button.secondary {
+  background: transparent; color: var(--ink);
+  border: var(--b-line) solid var(--b-ink); border-radius: 999px; box-shadow: none; font-weight: 700;
+}
+.shell button.secondary:hover:not(:disabled), .dialog button.secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--b-lime) 35%, transparent); color: var(--ink); transform: none; box-shadow: none;
+}
+.shell button:disabled, .dialog button:disabled { opacity: 0.45; }
+
+/* Tabs and the sidebar menu: the open one is lime. */
+.tabs { border: var(--b-line) solid var(--b-ink); box-shadow: none; }
+.tabs button:not(.secondary) {
+  background: var(--b-lime); color: #111; box-shadow: none; border: 0;
+}
+.nav button.active, .nav button.active:hover:not(:disabled) {
+  background: var(--b-lime); color: #111; box-shadow: none; border: var(--b-line) solid var(--b-ink);
+}
+.nav.side-tabs .admin-tab-icon { background: transparent; border: 1.5px solid currentColor; }
+.nav.side-tabs button.active .admin-tab-icon { background: transparent; color: #111; }
+
+/* Top bar and sidebar edges */
+.sidebar { border-right: var(--b-line) solid var(--b-ink); }
+.usercard { border: var(--b-line) solid var(--b-ink); box-shadow: none; background: var(--b-paper); }
+.theme-round { border: var(--b-line) solid var(--b-ink); box-shadow: none; background: var(--b-paper); color: var(--ink); }
+.app { border: var(--b-line) solid var(--b-ink); }
+
+/* Lists: rows get a thin outline so they match. */
+.list .row { border: 1.5px solid color-mix(in srgb, var(--b-ink) 70%, transparent); }
+
+/* Badges and status chips */
+.badge { border: 1.5px solid currentColor; }
+
+@media (max-width: 980px) {
+  .sidebar { border-right: 0; border-bottom: var(--b-line) solid var(--b-ink); }
+  .app { border-width: 0; }
+}
+@media (max-width: 760px) {
+  #side-tabs { border-top: var(--b-line) solid var(--b-ink); }
+}

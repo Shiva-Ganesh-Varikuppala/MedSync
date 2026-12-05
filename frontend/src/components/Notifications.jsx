@@ -70,13 +70,13 @@ export function NotificationBell({ onViewAll }) {
 export function NotificationList() {
   const { user } = useAuth();
   const { locale } = useI18n();
-  const { rows, error, seen } = useNotifications(50);
+  const { rows, error, seen, reload } = useNotifications(50);
   const first = useRef(seen);
   useEffect(() => { if (rows) markSeen(user.user_id); }, [rows, user.user_id]);
   return (
     <section className="card panel">
       <h2>Notifications</h2>
-      <Notice error={error} />
+      <Notice error={error} onRetry={reload} />
       {!rows ? (!error && <Skeleton variant="card" rows={3} />) : rows.length === 0 ? <p className="muted">No notifications yet. Dose reminders will appear here.</p> : (
         <NotificationStack items={rows.map((n) => ({
           id: n.notification_id,

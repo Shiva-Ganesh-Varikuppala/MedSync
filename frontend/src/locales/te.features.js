@@ -1,0 +1,25 @@
+// Telugu: medicine guide, follow-up booking, adherence nudge, data export.
+export default {
+  "About {medicine}": "{medicine} గురించి",
+  "What it is for": "ఇది దేనికి",
+  "How to take it": "ఎలా తీసుకోవాలి",
+  "Things to watch for": "గమనించవలసిన విషయాలు",
+  "There is no detailed guide for this medicine yet. Ask your doctor or pharmacist.": "ఈ మందు గురించి వివరమైన సమాచారం ఇంకా లేదు. మీ డాక్టర్ లేదా ఫార్మసిస్ట్‌ను అడగండి.",
+  "General information only. Always follow the instructions your doctor gave you.": "ఇది సాధారణ సమాచారం మాత్రమే. ఎల్లప్పుడూ మీ డాక్టర్ ఇచ్చిన సూచనలనే పాటించండి.",
+  "Book a follow-up": "ఫాలో-అప్ బుక్ చేయండి",
+  "The last course ends on {date}.": "చివరి కోర్సు {date} న ముగుస్తుంది.",
+  "Date": "తేదీ",
+  "Time": "సమయం",
+  "Reason (optional)": "కారణం (ఐచ్ఛికం)",
+  "e.g. Review blood pressure": "ఉదా: రక్తపోటు పరీక్ష",
+  "It is confirmed straight away and the patient is notified.": "ఇది వెంటనే నిర్ధారించబడుతుంది, రోగికి తెలియజేయబడుతుంది.",
+  "Booking…": "బుక్ అవుతోంది…",
+  "Book follow-up": "ఫాలో-అప్ బుక్ చేయండి",
+  "Follow-up booked for {name}: {when}.": "{name} కోసం ఫాలో-అప్ బుక్ అయింది: {when}.",
+  "Send a nudge": "గుర్తు చేయండి",
+  "Send a friendly reminder to {name}? They will see it in their notifications and by email.": "{name} కు స్నేహపూర్వక రిమైండర్ పంపాలా? వారు దీన్ని నోటిఫికేషన్లలో మరియు ఇమెయిల్‌లో చూస్తారు.",
+  "Send reminder": "రిమైండర్ పంపండి",
+  "Reminder sent to {name}.": "{name} కు రిమైండర్ పంపబడింది.",
+  "{name} already got a reminder in the last 12 hours.": "{name} కు గత 12 గంటల్లో ఇప్పటికే రిమైండర్ పంపబడింది.",
+  "Appointments (CSV)": "అపాయింట్‌మెంట్లు (CSV)"
+};

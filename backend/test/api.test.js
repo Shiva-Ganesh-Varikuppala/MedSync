@@ -2152,3 +2152,124 @@ test("prescription QR: the PDF carries a QR code and fingerprint, the public che
     assert.equal(Number(audit.anonymous), audit.n);
     await require("../src/middleware/rateLimit").resetAllRateLimits();
 });
+
+test("medicine info: plain-language guide in en/hi/te, fallback for medicines without one, sign-in required", async () => {
+    assert.equal((await call("GET", "/api/medicines/1/info")).status, 401);
+    const en = await call("GET", "/api/medicines/1/info?lang=en", { as: "pat1" });
+    assert.equal(en.status, 200, JSON.stringify(en.json));
+    assert.equal(en.json.data.available, true);
+    assert.equal(en.json.data.lang, "en");
+    assert.ok(en.json.data.purpose && en.json.data.how && en.json.data.watch);
+    for (const lang of ["hi", "te"]) {
+        const r = await call("GET", `/api/medicines/1/info?lang=${lang}`, { as: "doc" });
+        assert.equal(r.status, 200);
+        assert.equal(r.json.data.lang, lang);
+        assert.notEqual(r.json.data.purpose, en.json.data.purpose, `${lang} text differs from English`);
+    }
+    // an unknown language falls back to English instead of failing
+    assert.equal((await call("GET", "/api/medicines/1/info?lang=xx", { as: "pat1" })).json.data.lang, "en");
+    assert.equal((await call("GET", "/api/medicines/999999/info", { as: "pat1" })).status, 404);
+    assert.equal((await call("GET", "/api/medicines/abc/info", { as: "pat1" })).status, 400);
+    // a medicine the catalog does not know falls back to its stored description, flagged as not available
+    const [ins] = await pool.query("INSERT INTO medicines (name, generic_name, description, dosage_form, strength, is_active) VALUES ('Zzzquil Test', 'zzzquil', 'A made-up test medicine', 'Tablet', '10 mg', 1)");
+    const unknown = await call("GET", `/api/medicines/${ins.insertId}/info`, { as: "pat1" });
+    assert.equal(unknown.status, 200, JSON.stringify(unknown.json));
+    assert.equal(unknown.json.data.available, false);
+    assert.equal(unknown.json.data.purpose, "A made-up test medicine");
+    assert.equal(unknown.json.data.how, null);
+});
+
+test("nudge: only for a patient with a current prescription from this doctor, once per 12 hours, audited", async () => {
+    const made = await call("POST", "/api/prescriptions", { as: "doc", body: rxBody(1) });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const url = "/api/doctors/patients/1/nudge";
+    assert.equal((await call("POST", url)).status, 401);
+    assert.equal((await call("POST", url, { as: "pat1", body: {} })).status, 403, "patients cannot nudge");
+    assert.equal((await call("POST", "/api/doctors/patients/999999/nudge", { as: "doc", body: {} })).status, 404);
+    assert.equal((await call("POST", url, { as: "doc", body: { message: "x" } })).status, 400, "too short a message");
+
+    const [[u]] = await pool.query("SELECT user_id FROM patients WHERE patient_id = 1");
+    await pool.query("DELETE FROM notifications WHERE user_id = ? AND title LIKE 'A note from Dr.%'", [u.user_id]);
+    const first = await call("POST", url, { as: "doc", body: {} });
+    assert.equal(first.status, 201, JSON.stringify(first.json));
+    assert.equal(first.json.data.patient_id, 1);
+    assert.ok(first.json.data.notification_id);
+    const [stored] = await pool.query("SELECT title, message FROM notifications WHERE user_id = ? AND title LIKE 'A note from Dr.%'", [u.user_id]);
+    assert.equal(stored.length, 1);
+    assert.ok(stored[0].message.length > 10, "the default text is used");
+
+    const second = await call("POST", url, { as: "doc", body: { message: "Please do not skip your evening dose." } });
+    assert.equal(second.status, 409, "a second nudge within 12 hours is refused");
+    const [after12] = await pool.query("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND title LIKE 'A note from Dr.%'", [u.user_id]);
+    assert.equal(after12[0].n, 1);
+
+    // once the gap has passed it works again, and the doctor's own words are delivered
+    await pool.query("UPDATE notifications SET sent_at = DATE_SUB(NOW(), INTERVAL 13 HOUR) WHERE user_id = ? AND title LIKE 'A note from Dr.%'", [u.user_id]);
+    const third = await call("POST", url, { as: "doc", body: { message: "Please do not skip your evening dose." } });
+    assert.equal(third.status, 201, JSON.stringify(third.json));
+    const [mine] = await pool.query("SELECT message FROM notifications WHERE user_id = ? AND title LIKE 'A note from Dr.%' ORDER BY notification_id DESC LIMIT 1", [u.user_id]);
+    assert.equal(mine[0].message, "Please do not skip your evening dose.");
+    const [[audit]] = await pool.query("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'ADHERENCE_NUDGE' AND entity_id = 1");
+    assert.ok(audit.n >= 2);
+});
+
+test("follow-up: a doctor books a confirmed visit for their own patient; clashes, bad times and strangers are refused", async () => {
+    const slotDate = inDays(30);
+    const body = (extra = {}) => ({ patient_id: 1, scheduled_at: `${slotDate} 10:30`, reason: "Review blood pressure", ...extra });
+    const url = "/api/appointments/follow-up";
+    assert.equal((await call("POST", url, { body: body() })).status, 401);
+    assert.equal((await call("POST", url, { as: "pat1", body: body() })).status, 403, "patients cannot book follow-ups");
+    assert.equal((await call("POST", url, { as: "doc", body: body({ patient_id: 999999 }) })).status, 404);
+    assert.equal((await call("POST", url, { as: "doc", body: body({ scheduled_at: `${slotDate} 10:15` }) })).status, 400, "not on the half hour");
+    assert.equal((await call("POST", url, { as: "doc", body: body({ scheduled_at: `${slotDate} 21:00` }) })).status, 400, "outside clinic hours");
+    assert.equal((await call("POST", url, { as: "doc", body: body({ scheduled_at: `${inDays(-1)} 10:30` }) })).status, 400, "in the past");
+    assert.equal((await call("POST", url, { as: "doc", body: body({ scheduled_at: `${inDays(120)} 10:30` }) })).status, 400, "more than 90 days ahead");
+
+    const ok = await call("POST", url, { as: "doc", body: body() });
+    assert.ok([200, 201].includes(ok.status), JSON.stringify(ok.json));
+    const a = ok.json.data;
+    assert.equal(a.status, "CONFIRMED");
+    assert.equal(a.patient_id, 1);
+    assert.equal(a.scheduled_at, `${slotDate} 10:30`);
+    assert.equal(a.reason, "Follow-up: Review blood pressure");
+
+    // the patient sees it in their appointment list and is notified
+    const list = await call("GET", "/api/appointments?when=upcoming", { as: "pat1" });
+    assert.equal(list.status, 200);
+    const rows = list.json.data.rows || list.json.data.items || list.json.data;
+    assert.ok(rows.some((r) => r.appointment_id === a.appointment_id && r.status === "CONFIRMED"));
+
+    // same slot again: the doctor is busy; another doctor cannot book for someone who is not their patient
+    assert.equal((await call("POST", url, { as: "doc", body: body() })).status, 409);
+    const [[p1]] = await pool.query("SELECT patient_id FROM patients WHERE patient_id = 1");
+    const [[theirs]] = await pool.query("SELECT COUNT(*) AS n FROM prescriptions WHERE patient_id = ? AND doctor_id = (SELECT doctor_id FROM doctors d JOIN users u ON u.user_id = d.user_id WHERE u.email = 'rahul.mehta@medsync.dev')", [p1.patient_id]);
+    if (theirs.n === 0) assert.equal((await call("POST", url, { as: "doc2", body: body({ scheduled_at: `${slotDate} 11:00` }) })).status, 404);
+
+    // without a reason the default text is used
+    const plain = await call("POST", url, { as: "doc", body: { patient_id: 1, scheduled_at: `${slotDate} 11:30` } });
+    assert.ok([200, 201].includes(plain.status), JSON.stringify(plain.json));
+    assert.equal(plain.json.data.reason, "Follow-up visit");
+});
+
+test("patient data export includes appointments (JSON and CSV) and only the caller's own", async () => {
+    const get = (as, q = "") => fetch(`${base}/api/export/my-data${q}`, { headers: { Authorization: `Bearer ${tokens[as]}` } });
+    // pat1 has the follow-up booked by the previous test; pat2 must never see it
+    const mineRes = await get("pat1");
+    assert.equal(mineRes.status, 200);
+    const data = JSON.parse(await mineRes.text());
+    assert.ok(Array.isArray(data.appointments), "appointments are part of the export");
+    assert.ok(data.appointments.some((a) => a.reason === "Follow-up: Review blood pressure" && a.status === "CONFIRMED"));
+    const [[count]] = await pool.query("SELECT COUNT(*) AS n FROM appointments WHERE patient_id = 1");
+    assert.equal(data.appointments.length, count.n, "all of the patient's appointments, and nobody else's");
+    const otherData = JSON.parse(await (await get("pat2")).text());
+    assert.ok(!otherData.appointments.some((a) => a.reason === "Follow-up: Review blood pressure"));
+
+    const csv = await get("pat1", "?format=csv&part=appointments");
+    assert.equal(csv.status, 200);
+    assert.match(csv.headers.get("content-type") || "", /csv/);
+    const text = await csv.text();
+    assert.ok(text.split("\n")[0].includes("Date and time"), "the CSV has a header row");
+    assert.ok(text.includes("Follow-up: Review blood pressure"));
+    assert.equal((await get("pat1", "?format=csv&part=nonsense")).status, 400);
+    assert.equal((await get("doc")).status, 403, "only patients can export their own data");
+});

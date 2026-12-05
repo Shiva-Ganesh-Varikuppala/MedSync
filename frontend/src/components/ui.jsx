@@ -1,7 +1,10 @@
 import React, { useEffect } from "react";
+import { useI18n } from "../i18n";
 
-export function Notice({ error, success }) {
-  if (error) return <p className="error" role="alert">{error}</p>;
+// onRetry (optional): adds a "Try again" button to an error, for loaders that can simply run again.
+export function Notice({ error, success, onRetry }) {
+  const { t } = useI18n();
+  if (error) return <p className="error" role="alert">{error}{onRetry && <button type="button" className="notice-retry" onClick={onRetry}>{t("Try again")}</button>}</p>;
   if (success) return <p className="success" role="status">{success}</p>;
   return null;
 }

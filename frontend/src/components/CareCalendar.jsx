@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { Notice, Panel } from "./ui";
+import Skeleton from "./Skeleton";
 import { downloadFile } from "./download";
 import "./CareCalendar.css";
 
@@ -92,7 +93,7 @@ export default function CareCalendar() {
             <button className={view === "week" ? "" : "secondary"} onClick={() => setView("week")}>Week</button>
           </div>
         </div>
-        <Notice error={error} />
+        <Notice error={error} onRetry={load} />
         <p className="muted">
           <button className="secondary" onClick={() => downloadFile(call, "/patients/me/calendar.ics", "medsync-calendar.ics").catch((e) => setError(e.message))}>Add to my phone calendar (.ics)</button>
           {" "}Upcoming doses and appointments for the next 60 days; open the file on your phone or in Google/Apple/Outlook Calendar.
@@ -130,7 +131,7 @@ export default function CareCalendar() {
             );
           })}
         </div>
-        {!data && !error && <p className="muted">Loading…</p>}
+        {!data && !error && <Skeleton rows={4} />}
       </Panel>
 
       <Panel title={parse(selected).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>

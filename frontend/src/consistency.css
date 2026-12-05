@@ -1,0 +1,48 @@
+/* One scale for corners, spacing and type, so screens built at different times feel alike.
+   Loaded after styles.css and before mobile.css. Class rules elsewhere still win, so the pill-shaped
+   controls (search, switch, tabs, chips) keep their own shape. */
+
+:root {
+  --r-sm: 12px;   /* buttons, fields, small chips */
+  --r-md: 16px;   /* rows, list items, inner cards */
+  --r-lg: 22px;   /* panels, cards, dialogs */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --fs-sm: 0.82rem;
+  --fs-md: 0.95rem;
+  --fs-lg: 1.15rem;
+}
+
+/* Corners */
+button, input, select, textarea { border-radius: var(--r-sm); }
+.card, .panel.card { border-radius: var(--r-lg); }
+.row, .list .row { border-radius: var(--r-md); }
+
+/* Headings inside panels: one size for titles, one for sub-titles. */
+.panel > h2 { font-size: var(--fs-lg); }
+.panel h3 { font-size: var(--fs-md); }
+.small, small { font-size: var(--fs-sm); }
+
+/* Vertical rhythm between stacked blocks */
+.panel > * + * { margin-top: var(--sp-3); }
+.list { display: grid; gap: var(--sp-2); }
+
+/* Icons: the same line weight and round ends everywhere. */
+.nav svg, .glance-icon svg, .bell svg, .search-go svg, .searchbox > svg { stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* One focus ring for everything you can tab to. */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--focus-ring, rgba(123, 92, 240, 0.45));
+  outline-offset: 2px;
+}
+
+/* "Try again" button inside an error message */
+.error .notice-retry {
+  margin-left: var(--sp-3); padding: 0.2rem 0.75rem; min-height: 0;
+  border-radius: 999px; font-size: var(--fs-sm); font-weight: 700;
+  background: transparent; color: inherit; border: 1.5px solid currentColor; box-shadow: none;
+}
+.error .notice-retry:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); transform: none; box-shadow: none; }

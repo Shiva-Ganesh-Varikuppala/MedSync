@@ -75,13 +75,13 @@ function Reminders() {
 
   return (
     <>
-      <Notice error={error} />
+      <Notice error={error} onRetry={load} />
       <GlassClock dueCount={due.length} next={nextDose ? { name: nextDose.medicine_name, at: nextDose.scheduled_at } : null} />
       <Tiles items={[[due.length, t("Doses to confirm"), "orange"], [upcoming.length, t("Upcoming doses"), "yellow"], [`${adherence}%`, t("Adherence so far"), "purple"], [missed.length, t("Missed doses"), "red"]]} />
       <Panel title={t("Doses to confirm")}>
         <DoseDeck doses={due} onAnswer={answer} describe={(r) => t("Was due {day} at {time}", { day: prettyDay(day(r.scheduled_at), locale), time: hhmm(r.scheduled_at) })} />
       </Panel>
-      <DayBoard version={`${taken}-${skipped}-${missed.length}-${due.length}`} />
+      <DayBoard version={`${taken}-${skipped}-${missed.length}-${due.length}`} onAnswer={answer} />
       {missedRecent.length > 0 && (
         <Panel title={t("Missed doses, last 7 days")}>
           <p className="muted small">{t("These doses were not answered in time. If you did take one, mark it so your record is correct.")}</p>
@@ -113,18 +113,19 @@ function Prescriptions() {
   const [rows, setRows] = useState(null);
   const [open, setOpen] = useState(null);
   const [error, setError] = useState("");
+  const [tick, setTick] = useState(0);   // "Try again" bumps this to load once more
   useEffect(() => {
-    setRows(null); setOpen(null);
+    setRows(null); setOpen(null); setError("");
     call(mode === "active" ? "/patients/me/prescriptions/active" : "/patients/me/prescriptions?status=past")
       .then((r) => { setRows(r.data); setError(""); }).catch((e) => setError(e.message));
-  }, [mode, call]);
+  }, [mode, call, tick]);
   return (
     <Panel title={t("My prescriptions")}>
       <div className="tabs">
         <button className={mode === "active" ? "" : "secondary"} onClick={() => setMode("active")}>{t("Active")}</button>
         <button className={mode === "past" ? "" : "secondary"} onClick={() => setMode("past")}>{t("History")}</button>
       </div>
-      <Notice error={error} />
+      <Notice error={error} onRetry={() => setTick((n) => n + 1)} />
       {!rows && !error && <Skeleton variant="card" rows={3} />}
       {rows && (rows.length === 0 ? <p className="muted">{mode === "active" ? t("No active prescriptions.") : t("No past prescriptions.")}</p> : (
         // A wallet: one card per prescription. Tap to open the medicines and the verification QR code.

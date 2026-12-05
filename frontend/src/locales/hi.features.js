@@ -1,0 +1,25 @@
+// Hindi: medicine guide, follow-up booking, adherence nudge, data export.
+export default {
+  "About {medicine}": "{medicine} के बारे में",
+  "What it is for": "यह किसलिए है",
+  "How to take it": "इसे कैसे लें",
+  "Things to watch for": "किन बातों पर ध्यान दें",
+  "There is no detailed guide for this medicine yet. Ask your doctor or pharmacist.": "इस दवा की विस्तृत जानकारी अभी उपलब्ध नहीं है। अपने डॉक्टर या फार्मासिस्ट से पूछें।",
+  "General information only. Always follow the instructions your doctor gave you.": "यह केवल सामान्य जानकारी है। हमेशा अपने डॉक्टर के निर्देशों का पालन करें।",
+  "Book a follow-up": "फॉलो-अप बुक करें",
+  "The last course ends on {date}.": "आख़िरी कोर्स {date} को समाप्त होता है।",
+  "Date": "तारीख़",
+  "Time": "समय",
+  "Reason (optional)": "कारण (वैकल्पिक)",
+  "e.g. Review blood pressure": "जैसे: रक्तचाप की जाँच",
+  "It is confirmed straight away and the patient is notified.": "यह तुरंत कन्फ़र्म हो जाता है और मरीज़ को सूचित किया जाता है।",
+  "Booking…": "बुक हो रहा है…",
+  "Book follow-up": "फॉलो-अप बुक करें",
+  "Follow-up booked for {name}: {when}.": "{name} के लिए फॉलो-अप बुक हुआ: {when}।",
+  "Send a nudge": "याद दिलाएँ",
+  "Send a friendly reminder to {name}? They will see it in their notifications and by email.": "{name} को एक मित्रवत रिमाइंडर भेजें? वे इसे अपनी सूचनाओं में और ईमेल पर देखेंगे।",
+  "Send reminder": "रिमाइंडर भेजें",
+  "Reminder sent to {name}.": "{name} को रिमाइंडर भेज दिया गया।",
+  "{name} already got a reminder in the last 12 hours.": "{name} को पिछले 12 घंटों में पहले ही रिमाइंडर भेजा जा चुका है।",
+  "Appointments (CSV)": "अपॉइंटमेंट (CSV)"
+};

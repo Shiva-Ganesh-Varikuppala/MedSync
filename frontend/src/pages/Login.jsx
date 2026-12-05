@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Notice } from "../components/ui";
 import Brand from "../components/Brand";
 import ThemeToggle from "../components/ThemeToggle";
 import ResendVerification from "../components/ResendVerification";
+import SideRays from "../components/SideRays";
 import { LanguageSwitcher, useI18n } from "../i18n";
 import "./Login.css";
 
@@ -26,6 +27,18 @@ const Ico = ({ n, size = 18 }) => (
   <svg className="ico" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[n]} /></svg>
 );
 
+// True while the dark theme is on; follows the day/night switch without a reload.
+function useDarkTheme() {
+  const read = () => document.documentElement.dataset.theme === "dark";
+  const [dark, setDark] = useState(read);
+  useEffect(() => {
+    const watch = new MutationObserver(() => setDark(read()));
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => watch.disconnect();
+  }, []);
+  return dark;
+}
+
 // Slowly rising specks for the background: horizontal position, size, drift, duration and start delay. Fixed values, so every render looks the same.
 const DUST = [[6, 5, 30, 24, 0], [14, 3, -20, 30, 6], [22, 6, 40, 27, 12], [31, 4, -35, 33, 3], [40, 3, 25, 29, 17], [48, 5, -30, 25, 9], [57, 4, 35, 31, 1], [65, 6, -25, 28, 14], [73, 3, 30, 34, 7], [81, 5, -40, 26, 19], [88, 4, 20, 32, 4], [94, 3, -15, 29, 11], [27, 3, 20, 35, 22], [69, 4, -30, 30, 21]]
   .map(([x, s, dx, d, dl]) => ({ "--x": `${x}%`, "--s": `${s}px`, "--dx": `${dx}px`, "--d": `${d}s`, "--dl": `-${dl}s` }));
@@ -39,6 +52,7 @@ const STRENGTH_TEXT = ["Weak", "Weak", "Fair", "Good", "Strong"];
 export default function Login() {
   const { signIn, sessionNote } = useAuth();
   const { t } = useI18n();
+  const dark = useDarkTheme();
   const [register, setRegister] = useState(false);
   const [form, setForm] = useState({});
   const [message, setMessage] = useState({ error: "", success: "" });
@@ -98,6 +112,7 @@ export default function Login() {
   return (
     <main className="auth" onMouseMove={parallax}>
       <div className="auth-bg" aria-hidden="true">
+        <SideRays origin="top-right" rayColor1="#FFC46B" rayColor2="#96c8ff" speed={2.5} intensity={2} spread={2} density={5} followMouse lightMode={!dark} />
         <span className="b1" /><span className="b2" /><span className="b3" /><span className="b4" /><span className="orb o1" /><span className="orb o2" /><span className="orb o3" /><span className="light-beam" /><span className="grain" />
         <div className="waves"><i className="w1" /><i className="w2" /></div>
         <div className="dust">{DUST.map((s, i) => <i key={i} style={s} />)}</div>

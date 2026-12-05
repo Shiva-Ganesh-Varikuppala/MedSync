@@ -82,6 +82,11 @@ async function prescriptionPdf(user, prescriptionId, ip) {
 
 // ---------------- A patient's own data ----------------
 
+const APPOINTMENT_COLUMNS = [
+    { key: "appointment_id", label: "Appointment" }, { key: "scheduled_at", label: "Date and time" }, { key: "status", label: "Status" },
+    { key: "doctor_name", label: "Doctor" }, { key: "reason", label: "Reason" }, { key: "doctor_note", label: "Doctor's note" }
+];
+
 const PRESCRIPTION_COLUMNS = [
     { key: "prescription_id", label: "Prescription" }, { key: "prescription_date", label: "Date" }, { key: "status", label: "Status" },
     { key: "doctor_name", label: "Doctor" }, { key: "diagnosis", label: "Diagnosis" }, { key: "notes", label: "Notes" },
@@ -93,12 +98,12 @@ const REMINDER_COLUMNS = [
     { key: "dosage", label: "Dosage" }, { key: "scheduled_at", label: "Scheduled for" }, { key: "status", label: "Status" }, { key: "status_updated_at", label: "Answered at" }
 ];
 
-// Everything the signed-in patient has in MedSync. Only their own rows are read: every query is keyed by their patient id,
+// Everything the signed-in patient has in MedSync (profile, prescriptions, reminders and appointments). Only their own rows are read: every query is keyed by their patient id,
 // which comes from the signed token and never from the request. Other doctors' notes and other patients are not part of it.
 async function patientData(user, query, ip) {
     if (!user.patientId) throw forbidden("Only patients can export their own data");
     const format = toEnum(query.format || "json", "format", ["json", "csv"]);
-    const part = toEnum(query.part || "prescriptions", "part", ["prescriptions", "reminders"]);
+    const part = toEnum(query.part || "prescriptions", "part", ["prescriptions", "reminders", "appointments"]);
     const pid = user.patientId;
 
     const [[profile]] = await pool.query(
@@ -118,6 +123,11 @@ async function patientData(user, query, ip) {
            JOIN prescriptions pr ON pr.prescription_id = pi.prescription_id JOIN medicines m ON m.medicine_id = pi.medicine_id
           WHERE pr.patient_id = ? ORDER BY r.scheduled_at, r.reminder_id LIMIT ?`, [pid, MAX_ROWS]);
 
+    const [appointments] = await pool.query(
+        `SELECT a.appointment_id, DATE_FORMAT(a.scheduled_at, '%Y-%m-%d %H:%i') AS scheduled_at, a.status, du.name AS doctor_name, a.reason, a.doctor_note
+           FROM appointments a JOIN doctors d ON d.doctor_id = a.doctor_id JOIN users du ON du.user_id = d.user_id
+          WHERE a.patient_id = ? ORDER BY a.scheduled_at, a.appointment_id LIMIT ?`, [pid, MAX_ROWS]);
+
     await writeAudit({ userId: user.id, action: "PATIENT_DATA_EXPORT", entityType: "patient", entityId: pid, details: { format, part: format === "csv" ? part : "all" }, ip });
 
     if (format === "json") {
@@ -125,10 +135,12 @@ async function patientData(user, query, ip) {
             exported_at: new Date().toISOString(),
             profile,
             prescriptions: prescriptions.map((p) => ({ ...p, items: items.filter((i) => i.prescription_id === p.prescription_id).map(({ prescription_id, ...rest }) => rest) })),
-            reminders
+            reminders,
+            appointments
         };
         return { buffer: Buffer.from(JSON.stringify(body, null, 2), "utf8"), contentType: "application/json; charset=utf-8", filename: `medsync-my-data-${today()}.json` };
     }
+    if (part === "appointments") return { buffer: Buffer.from(toCsv(APPOINTMENT_COLUMNS, appointments), "utf8"), contentType: "text/csv; charset=utf-8", filename: `medsync-my-appointments-${today()}.csv` };
     if (part === "reminders") return { buffer: Buffer.from(toCsv(REMINDER_COLUMNS, reminders), "utf8"), contentType: "text/csv; charset=utf-8", filename: `medsync-my-reminders-${today()}.csv` };
     const byId = new Map(prescriptions.map((p) => [p.prescription_id, p]));
     const rows = items.map((i) => ({ ...byId.get(i.prescription_id), ...i }));

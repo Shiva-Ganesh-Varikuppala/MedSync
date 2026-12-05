@@ -1,0 +1,58 @@
+/* Phone layout. Loaded after styles.css.
+   - The section tabs of each role move to a bottom bar you can reach with a thumb.
+   - The top bar stacks: search on its own row, then the small controls.
+   - Buttons and fields get a comfortable touch size. */
+
+@media (max-width: 760px) {
+  .app { min-height: 100dvh; }
+
+  /* Brand and the account buttons stay on top, and stay in view while scrolling. */
+  .sidebar { position: sticky; top: 0; z-index: 40; flex-wrap: nowrap; padding: 0.55rem 0.9rem; }
+
+  /* Section tabs: a fixed bar at the bottom, sliding sideways when there are more tabs than fit. */
+  #side-tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    order: 0; flex: none; margin: 0;
+    padding: 0.5rem 0.6rem calc(0.5rem + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--line); border-bottom: 0;
+    box-shadow: 0 -12px 28px -18px rgba(40, 25, 100, 0.5);
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  #side-tabs::-webkit-scrollbar { display: none; }
+  .nav.side-tabs { display: flex; gap: 0.35rem; width: max-content; min-width: 100%; }
+  .nav.side-tabs button { flex: 0 0 auto; min-height: 44px; padding: 0.5rem 0.95rem; border-radius: 999px; font-size: 0.84rem; white-space: nowrap; text-align: center; justify-content: center; }
+  .content { padding: 1rem 0.9rem calc(6.5rem + env(safe-area-inset-bottom)); }
+
+  /* Top bar: title, then search across the full width, then the small controls. */
+  .topbar { margin-bottom: 1.1rem; }
+  .topbar h1 { font-size: 1.5rem; }
+  .topbar-right { flex-wrap: wrap; gap: 0.5rem; }
+  .searchbox { flex: 1 1 100%; order: -1; }
+  .searchbox input { width: 100%; }
+  .daynight { --dn-w: 66px; --dn-h: 34px; --dn-k: 26px; --dn-pad: 4px; }
+  .dn-words { display: none; }
+  .dn-stars .s2, .dn-stars .d2 { display: none; }
+
+  /* Cards breathe less, tiles go two to a row. */
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+  .tile { min-height: 96px; padding: 1rem; }
+  .tile-value { font-size: 1.9rem; }
+  .glances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Lists and forms */
+  .row .actions, .actions { flex-wrap: wrap; }
+  .actions > button { flex: 1 1 auto; }
+  .audit-pager .muted { flex-basis: 100%; }
+  .dt { --axis: 3rem; }
+}
+
+/* Touch screens of any width: finger-sized controls. */
+@media (pointer: coarse) {
+  .actions button, .tabs button, .row button, form button[type="submit"], .dd-actions button { min-height: 44px; }
+  select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+}
+
+@media (max-width: 380px) {
+  .tiles { grid-template-columns: 1fr; }
+  .glances { grid-template-columns: 1fr; }
+}
