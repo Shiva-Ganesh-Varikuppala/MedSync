@@ -2,6 +2,7 @@ const jwt = require("jsonwebtoken");
 const pool = require("../config/database");
 const { jwtSecret, cookieName } = require("../config/env");
 const { unauthorized, forbidden } = require("../utils/httpError");
+const mfa = require("../services/mfaService");
 
 // An explicit Authorization header wins over the cookie. Cookies are shared by every tab of a
 // browser, so a tab signed in as one role must not be taken over by another tab's cookie.
@@ -42,6 +43,11 @@ async function authenticate(req, res, next) {
         if (!u || !u.is_active) throw unauthorized();
         // A password change signs out every older token.
         if (u.pwd_changed && payload.iat < Number(u.pwd_changed)) throw unauthorized();
+
+        // When an administrator requires two-factor for this role, nothing but the account routes (set it up, sign out) works until it is on.
+        if (!String(req.originalUrl || "").startsWith("/api/auth/") && await mfa.setupRequired(u.role, u.user_id)) {
+            throw forbidden("Your administrator requires two-factor sign-in for your role. Set it up in your profile to continue.");
+        }
 
         req.user = {
             id: u.user_id,

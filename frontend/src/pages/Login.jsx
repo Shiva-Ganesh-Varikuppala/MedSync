@@ -7,6 +7,7 @@ import ThemeToggle from "../components/ThemeToggle";
 import ResendVerification from "../components/ResendVerification";
 import SideRays from "../components/SideRays";
 import { LanguageSwitcher, useI18n } from "../i18n";
+import "../components/TwoFactor.css";
 import "./Login.css";
 
 // Small line icons for the fields.
@@ -43,6 +44,11 @@ function useDarkTheme() {
 const DUST = [[6, 5, 30, 24, 0], [14, 3, -20, 30, 6], [22, 6, 40, 27, 12], [31, 4, -35, 33, 3], [40, 3, 25, 29, 17], [48, 5, -30, 25, 9], [57, 4, 35, 31, 1], [65, 6, -25, 28, 14], [73, 3, 30, 34, 7], [81, 5, -40, 26, 19], [88, 4, 20, 32, 4], [94, 3, -15, 29, 11], [27, 3, 20, 35, 22], [69, 4, -30, 30, 21]]
   .map(([x, s, dx, d, dl]) => ({ "--x": `${x}%`, "--s": `${s}px`, "--dx": `${dx}px`, "--d": `${d}s`, "--dl": `-${dl}s` }));
 
+// A browser the person chose to remember keeps a token (per email address) that lets the next sign-in skip the second step.
+const deviceKey = (email) => `medsync-device:${String(email || "").trim().toLowerCase()}`;
+const readDevice = (email) => { try { return localStorage.getItem(deviceKey(email)) || undefined; } catch { return undefined; } };
+const saveDevice = (email, token) => { try { localStorage.setItem(deviceKey(email), token); } catch { /* private window: it just asks for a code next time */ } };
+
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // 0 to 4: length 8, length 12, upper and lower case, a digit together with a symbol.
 const strength = (p) => (p.length >= 8) + (p.length >= 12) + (/[a-z]/.test(p) && /[A-Z]/.test(p)) + (/\d/.test(p) && /[^A-Za-z0-9]/.test(p));
@@ -63,6 +69,7 @@ export default function Login() {
   const [unverified, setUnverified] = useState("");    // email that tried to sign in before verifying
   const [mfa, setMfa] = useState(null);                // after the password: { token } -> second step with a one-time code
   const [mfaCode, setMfaCode] = useState("");
+  const [remember, setRemember] = useState(false);
   const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
   // The glow follows the pointer a little (parallax). Written straight to CSS variables, so React does not re-render.
   const parallax = (e) => { const r = e.currentTarget.getBoundingClientRect(); const bg = e.currentTarget.firstElementChild; if (!bg) return; bg.style.setProperty("--mx", ((e.clientX - r.left) / r.width - 0.5) * 2); bg.style.setProperty("--my", ((e.clientY - r.top) / r.height - 0.5) * 2); };
@@ -81,9 +88,13 @@ export default function Login() {
         const { data } = await api("/auth/register", { method: "POST", body: { ...form, role: "PATIENT" } });
         setPending({ email: form.email, sent: data.user.verification_email_sent !== false });
       } else {
-        const { data } = await api("/auth/login", { method: "POST", body: { email: form.email, password: form.password } });
-        if (data.mfa_required) { setMfa({ token: data.mfa_token }); setMfaCode(""); }
-        else signIn(data);
+        const { data } = await api("/auth/login", { method: "POST", body: { email: form.email, password: form.password, device_token: readDevice(form.email) } });
+        if (data.mfa_required) {
+          setMfa({ token: data.mfa_token, method: data.method || "APP", hint: data.email_hint, sent: data.code_sent !== false });
+          setMfaCode(""); setRemember(false);
+          if (data.method === "EMAIL") setMessage({ error: "", success: data.code_sent === false ? "" : t("We emailed a 6-digit code to {email}.", { email: data.email_hint }) });
+          if (data.method === "EMAIL" && data.code_sent === false) setMessage({ error: t("We could not send the email just now. Use \"Send a new code\", or a recovery code."), success: "" });
+        } else signIn(data);
       }
     } catch (err) {
       setMessage({ error: err.message, success: "" });
@@ -98,7 +109,8 @@ export default function Login() {
     setLoading(true);
     setMessage({ error: "", success: "" });
     try {
-      const { data } = await api("/auth/login/mfa", { method: "POST", body: { mfa_token: mfa.token, code: mfaCode.trim() } });
+      const { data } = await api("/auth/login/mfa", { method: "POST", body: { mfa_token: mfa.token, code: mfaCode.trim(), remember } });
+      if (data.device_token) saveDevice(form.email, data.device_token);
       signIn(data);
     } catch (err) {
       // The sign-in step expires after 5 minutes; then the password has to be entered again.
@@ -107,6 +119,30 @@ export default function Login() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function resendMfa() {
+    setLoading(true);
+    setMessage({ error: "", success: "" });
+    try {
+      const { data } = await api("/auth/login/mfa/resend", { method: "POST", body: { mfa_token: mfa.token } });
+      setMessage({ error: "", success: t("We emailed a new 6-digit code to {email}.", { email: data.email_hint }) });
+    } catch (err) {
+      if (err.status === 401) setMfa(null);
+      setMessage({ error: err.message, success: "" });
+    } finally { setLoading(false); }
+  }
+
+  // Lost the phone and the recovery codes: the password proves who is asking, and a link goes to the account's email.
+  async function emailResetLink() {
+    setLoading(true);
+    setMessage({ error: "", success: "" });
+    try {
+      const r = await api("/auth/mfa/reset-request", { method: "POST", body: { email: form.email, password: form.password } });
+      setMessage({ error: "", success: r.message });
+    } catch (err) {
+      setMessage({ error: err.message, success: "" });
+    } finally { setLoading(false); }
   }
 
   return (
@@ -144,11 +180,16 @@ export default function Login() {
       </section>
       {mfa ? (
         <form className="card form" onSubmit={submitMfa} aria-live="polite">
-          <h2>Two-factor check</h2>
-          <p>Open your authenticator app and type the 6-digit code for MedSync. Lost your phone? Type one of your recovery codes instead.</p>
-          <Notice error={message.error || ""} />
-          <label className="fl"><span className="field"><Ico n="shield" /><input name="code" inputMode="text" autoComplete="one-time-code" autoFocus placeholder=" " required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} /><span className="lbl">Code</span></span></label>
-          <button type="submit" className="go" disabled={loading || !mfaCode.trim()}>{loading ? <><i className="spin" aria-hidden="true" />{t("Working…")}</> : <>Verify<Ico n="arrow" size={18} /></>}</button>
+          <h2>{t("Two-factor check")}</h2>
+          <p>{mfa.method === "EMAIL"
+            ? t("Type the 6-digit code we emailed to {email}. Lost access to that email? Type one of your recovery codes instead.", { email: mfa.hint || "" })
+            : t("Open your authenticator app and type the 6-digit code for MedSync. Lost your phone? Type one of your recovery codes instead.")}</p>
+          <Notice error={message.error || ""} success={message.success || ""} />
+          <label className="fl"><span className="field"><Ico n="shield" /><input name="code" inputMode="text" autoComplete="one-time-code" autoFocus placeholder=" " required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} /><span className="lbl">{t("Code")}</span></span></label>
+          <label className="remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t("Remember this device for 30 days")}</label>
+          <button type="submit" className="go" disabled={loading || !mfaCode.trim()}>{loading ? <><i className="spin" aria-hidden="true" />{t("Working…")}</> : <>{t("Verify")}<Ico n="arrow" size={18} /></>}</button>
+          {mfa.method === "EMAIL" && <button type="button" className="link" disabled={loading} onClick={resendMfa}>{t("Send a new code")}</button>}
+          <button type="button" className="link" disabled={loading} onClick={emailResetLink}>{t("Lost your phone and recovery codes? Email me a link to turn off two-factor")}</button>
           <button type="button" className="link" onClick={() => { setMfa(null); setMfaCode(""); setMessage({ error: "", success: "" }); }}>{t("Back to sign in")}</button>
         </form>
       ) : pending ? (

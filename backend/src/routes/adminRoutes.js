@@ -8,6 +8,7 @@ const pool = require("../config/database");
 const { HttpError, badRequest } = require("../utils/httpError");
 const { authenticate, requireRole } = require("../middleware/auth");
 const asyncHandler = require("../utils/asyncHandler");
+const mfaService = require("../services/mfaService");
 
 const router = express.Router();
 router.use(authenticate, requireRole("ADMIN"));
@@ -20,6 +21,9 @@ router.post("/risk/train", asyncHandler(async (req, res) => {
     const data = await risk.trainModel(req.user.id);
     res.json({ success: true, message: data.trained ? "Model trained" : "Model not trained", data });
 }));
+// Which roles must use two-factor, and how many accounts in each already do.
+router.get("/mfa/policy", asyncHandler(async (req, res) => res.json({ success: true, message: "Two-factor policy", data: await mfaService.getPolicy() })));
+router.put("/mfa/policy", asyncHandler(async (req, res) => res.json({ success: true, message: "Two-factor policy saved", data: await mfaService.setPolicy(req.user, req.body || {}, req.ip) })));
 router.get("/audit", asyncHandler(c.listAudit));
 router.get("/audit/facets", asyncHandler(c.auditFacets));
 router.get("/users", asyncHandler(c.listUsers));

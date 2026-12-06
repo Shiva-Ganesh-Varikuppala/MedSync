@@ -2273,3 +2273,189 @@ test("patient data export includes appointments (JSON and CSV) and only the call
     assert.equal((await get("pat1", "?format=csv&part=nonsense")).status, 400);
     assert.equal((await get("doc")).status, 403, "only patients can export their own data");
 });
+
+test("flexible two-factor: email codes, remembered devices, resend, role policy and the emailed reset link", async () => {
+    const mails = [];
+    const realSend = sender.sendEmail, realConfigured = sender.emailConfigured;
+    sender.sendEmail = async (m) => { mails.push(m); };   // nothing real is ever sent
+    sender.emailConfigured = () => true;
+    const mfa = require("../src/services/mfaService");
+    const bcrypt = require("bcryptjs");
+    const mfaTables = ["mfa_recovery_codes", "mfa_email_codes", "mfa_trusted_devices", "mfa_reset_links", "user_mfa"];
+    const idOf = async (email) => (await pool.query("SELECT user_id FROM users WHERE email = ?", [email]))[0][0].user_id;
+    const lastMail = (re) => [...mails].reverse().find((m) => re.test(m.subject));
+    const codeOf = (m) => m.text.match(/\b(\d{6})\b/)[1];
+    const email = "amit.verma@medsync.dev";
+    const uid = await idOf(email);
+    const clearUser = async (id) => { for (const t of mfaTables) await pool.query(`DELETE FROM ${t} WHERE user_id = ?`, [id]); };
+    // Earlier tests may have changed passwords: start from the known one and sign in fresh.
+    const fresh = async (name, mail) => {
+        await pool.query("UPDATE users SET password_hash = ?, password_changed_at = NULL WHERE email = ?", [await bcrypt.hash(PASSWORD, 4), mail]);
+        const r = await call("POST", "/api/auth/login", { body: { email: mail, password: PASSWORD } });
+        assert.equal(r.status, 200, `${mail}: ${JSON.stringify(r.json)}`);
+        tokens[name] = r.json.data.token;
+    };
+    try {
+        await require("../src/middleware/rateLimit").resetAllRateLimits();
+        await throttle.resetAllThrottles();
+        await clearUser(uid);
+        await pool.query("DELETE FROM mfa_policy"); mfa.clearPolicyCache();
+        await fresh("mfa2", email);
+
+        // ---- A. set up with the email method ----
+        assert.equal((await call("POST", "/api/auth/mfa/setup", { as: "mfa2", body: { method: "SMS" } })).status, 400, "unknown method");
+        const setup = await call("POST", "/api/auth/mfa/setup", { as: "mfa2", body: { method: "EMAIL" } });
+        assert.equal(setup.status, 200, JSON.stringify(setup.json));
+        assert.equal(setup.json.data.method, "EMAIL");
+        assert.match(setup.json.data.email_hint, /@medsync\.dev$/);
+        assert.equal(mails.length, 1);
+        assert.equal(mails[0].to, email);
+        assert.equal((await call("POST", "/api/auth/mfa/enable", { as: "mfa2", body: { code: "abcdef" } })).status, 400);
+        const enabled = await call("POST", "/api/auth/mfa/enable", { as: "mfa2", body: { code: codeOf(mails[0]) } });
+        assert.equal(enabled.status, 200, JSON.stringify(enabled.json));
+        assert.equal(enabled.json.data.method, "EMAIL");
+        assert.equal(enabled.json.data.recovery_codes.length, 8);
+        const st = (await call("GET", "/api/auth/mfa", { as: "mfa2" })).json.data;
+        assert.equal(st.enabled, true);
+        assert.equal(st.method, "EMAIL");
+        assert.equal(st.required_by_policy, false);
+
+        // ---- B. signing in: an emailed code, once; a remembered device skips it ----
+        const login = (extra = {}) => call("POST", "/api/auth/login", { body: { email, password: PASSWORD, ...extra } });
+        const c1 = await login();
+        assert.equal(c1.json.data.mfa_required, true);
+        assert.equal(c1.json.data.method, "EMAIL");
+        assert.equal(c1.json.data.code_sent, true);
+        assert.match(c1.json.data.email_hint, /@medsync\.dev$/);
+        const afterFirst = mails.length;
+        const code1 = codeOf(lastMail(/sign-in code/));
+        assert.equal((await login()).json.data.mfa_required, true);
+        assert.equal(mails.length, afterFirst, "a second sign-in within 30 seconds does not send another email");
+        assert.equal((await call("POST", "/api/auth/login/mfa", { body: { mfa_token: c1.json.data.mfa_token, code: code1 === "000000" ? "111111" : "000000" } })).status, 401);
+        const ok1 = await call("POST", "/api/auth/login/mfa", { body: { mfa_token: c1.json.data.mfa_token, code: code1, remember: true } });
+        assert.equal(ok1.status, 200, JSON.stringify(ok1.json));
+        assert.ok(ok1.json.data.token);
+        assert.match(ok1.json.data.device_token, /^[0-9a-f]{64}$/);
+        tokens.mfa2 = ok1.json.data.token;
+        assert.equal((await call("POST", "/api/auth/login/mfa", { body: { mfa_token: c1.json.data.mfa_token, code: code1 } })).status, 401, "a code works once");
+
+        const device = ok1.json.data.device_token;
+        const trusted = await login({ device_token: device });
+        assert.equal(trusted.status, 200);
+        assert.ok(trusted.json.data.token && !trusted.json.data.mfa_required, "a remembered browser skips the code");
+        assert.equal((await login({ device_token: "f".repeat(64) })).json.data.mfa_required, true, "an unknown token does not");
+        const list = await call("GET", "/api/auth/mfa/devices", { as: "mfa2" });
+        assert.equal(list.status, 200);
+        assert.equal(list.json.data.length, 1);
+        const gone = await call("DELETE", `/api/auth/mfa/devices/${list.json.data[0].id}`, { as: "mfa2" });
+        assert.equal(gone.status, 200);
+        assert.equal((await call("DELETE", `/api/auth/mfa/devices/${list.json.data[0].id}`, { as: "mfa2" })).status, 404);
+        const challenge = await login({ device_token: device });
+        assert.equal(challenge.json.data.mfa_required, true, "a forgotten device asks for a code again");
+
+        // ---- C. a new emailed code on request, at most one per 30 seconds ----
+        await pool.query("UPDATE mfa_email_codes SET created_at = DATE_SUB(NOW(), INTERVAL 5 MINUTE) WHERE user_id = ?", [uid]);
+        const resent = await call("POST", "/api/auth/login/mfa/resend", { body: { mfa_token: challenge.json.data.mfa_token } });
+        assert.equal(resent.status, 200, JSON.stringify(resent.json));
+        assert.equal((await call("POST", "/api/auth/login/mfa/resend", { body: { mfa_token: challenge.json.data.mfa_token } })).status, 429);
+        assert.equal((await call("POST", "/api/auth/login/mfa/resend", { body: { mfa_token: "nonsense" } })).status, 401);
+        const code3 = codeOf(lastMail(/sign-in code/));
+        const ok3 = await call("POST", "/api/auth/login/mfa", { body: { mfa_token: challenge.json.data.mfa_token, code: code3 } });
+        assert.equal(ok3.status, 200, JSON.stringify(ok3.json));
+        assert.equal(ok3.json.data.device_token, undefined, "no device is remembered unless asked");
+        // an emailed code for signing in cannot be used to turn two-factor off, and the other way round
+        const confirmBefore = mails.length;
+        assert.equal((await call("POST", "/api/auth/mfa/send-code", { as: "mfa2" })).status, 200);
+        assert.equal(mails.length, confirmBefore + 1);
+        assert.equal((await call("POST", "/api/auth/mfa/recovery-codes", { as: "mfa2", body: { password: PASSWORD, code: code3 } })).status, 400);
+        const newCodes = await call("POST", "/api/auth/mfa/recovery-codes", { as: "mfa2", body: { password: PASSWORD, code: codeOf(lastMail(/confirmation code/)) } });
+        assert.equal(newCodes.status, 200, JSON.stringify(newCodes.json));
+        assert.equal(newCodes.json.data.recovery_codes.length, 8);
+
+        // ---- D. role policy ----
+        await pool.query("INSERT IGNORE INTO users (name, email, password_hash, role) VALUES ('Mfa Admin', 'mfa.admin@medsync.dev', 'x', 'ADMIN')");
+        await fresh("mfaAdmin", "mfa.admin@medsync.dev");
+        await fresh("mfaStaff1", "neha.patel@medsync.dev");
+        const put = (as, body) => call("PUT", "/api/admin/mfa/policy", { as, body });
+        assert.equal((await put("mfa2", { role: "PHARMACY_STAFF", required: true })).status, 403, "only administrators");
+        assert.equal((await put("mfaAdmin", { role: "WIZARD", required: true })).status, 400);
+        assert.equal((await put("mfaAdmin", { role: "PHARMACY_STAFF", required: "yes" })).status, 400);
+        const on = await put("mfaAdmin", { role: "PHARMACY_STAFF", required: true });
+        assert.equal(on.status, 200, JSON.stringify(on.json));
+        const row = on.json.data.find((r) => r.role === "PHARMACY_STAFF");
+        assert.equal(row.required, true);
+        assert.ok(row.without_two_factor >= 1 && row.with_two_factor >= 1);
+        assert.equal(on.json.data.find((r) => r.role === "DOCTOR").required, false);
+
+        assert.equal((await call("GET", "/api/pharmacies", { as: "mfaStaff1" })).status, 403, "required but not set up: blocked");
+        const me = await call("GET", "/api/auth/me", { as: "mfaStaff1" });
+        assert.equal(me.status, 200, "the account routes still work, so they can set it up");
+        assert.equal(me.json.data.user.mfa_setup_required, true);
+        assert.equal((await call("GET", "/api/auth/mfa", { as: "mfaStaff1" })).json.data.setup_required, true);
+        assert.equal((await call("GET", "/api/pharmacies", { as: "mfa2" })).status, 200, "already set up: not blocked");
+        const noOff = await call("POST", "/api/auth/mfa/disable", { as: "mfa2", body: { password: PASSWORD, code: "123456" } });
+        assert.equal(noOff.status, 403, "cannot turn it off while it is required");
+        assert.equal((await call("GET", "/api/auth/mfa", { as: "mfa2" })).json.data.required_by_policy, true);
+
+        const off = await put("mfaAdmin", { role: "PHARMACY_STAFF", required: false });
+        assert.equal(off.status, 200);
+        assert.equal((await call("GET", "/api/pharmacies", { as: "mfaStaff1" })).status, 200, "optional again");
+
+        // ---- E. lost phone and recovery codes: an emailed link ----
+        const ask = (password) => call("POST", "/api/auth/mfa/reset-request", { body: { email, password } });
+        const mailsBefore = mails.length;
+        const wrong = await ask("Wrong@12345");
+        assert.equal(wrong.status, 200, "the same answer for a wrong password");
+        assert.equal(mails.length, mailsBefore, "and no email");
+        assert.equal((await call("POST", "/api/auth/mfa/reset-request", { body: { email: "ghost@medsync.dev", password: PASSWORD } })).status, 200);
+        assert.equal(mails.length, mailsBefore);
+        assert.equal((await ask(PASSWORD)).status, 200);
+        assert.equal(mails.length, mailsBefore + 1);
+        const resetMail = lastMail(/turn off two-factor/i);
+        assert.equal(resetMail.to, email);
+        const token = resetMail.text.match(/\/reset-two-factor\?token=([0-9a-f]{64})/)[1];
+        await ask(PASSWORD);
+        assert.equal(mails.length, mailsBefore + 1, "a second request within a minute sends nothing");
+        assert.equal((await call("POST", "/api/auth/mfa/reset-confirm", { body: { token: "short" } })).status, 400);
+        assert.equal((await call("POST", "/api/auth/mfa/reset-confirm", { body: { token: "a".repeat(64) } })).status, 400);
+        assert.equal(await mfa.isEnabled(uid), true, "nothing changes until the link is used");
+        const reset = await call("POST", "/api/auth/mfa/reset-confirm", { body: { token } });
+        assert.equal(reset.status, 200, JSON.stringify(reset.json));
+        assert.equal(await mfa.isEnabled(uid), false);
+        assert.equal((await call("POST", "/api/auth/mfa/reset-confirm", { body: { token } })).status, 409, "a link works once");
+        const [[left]] = await pool.query("SELECT (SELECT COUNT(*) FROM mfa_trusted_devices WHERE user_id = ?) AS devices, (SELECT COUNT(*) FROM mfa_recovery_codes WHERE user_id = ?) AS codes", [uid, uid]);
+        assert.equal(Number(left.devices) + Number(left.codes), 0);
+        const plain = await login();
+        assert.equal(plain.status, 200);
+        assert.ok(plain.json.data.token && !plain.json.data.mfa_required, "with two-factor off, the password is enough");
+        const [[audited]] = await pool.query("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'MFA_RESET_BY_EMAIL' AND user_id = ?", [uid]);
+        assert.equal(audited.n, 1);
+
+        // ---- F. an expired link ----
+        tokens.mfa2 = plain.json.data.token;
+        assert.equal((await call("POST", "/api/auth/mfa/setup", { as: "mfa2", body: { method: "EMAIL" } })).status, 200);
+        assert.equal((await call("POST", "/api/auth/mfa/enable", { as: "mfa2", body: { code: codeOf(lastMail(/two-factor setup code/)) } })).status, 200);
+        await pool.query("UPDATE mfa_reset_links SET created_at = DATE_SUB(NOW(), INTERVAL 5 MINUTE) WHERE user_id = ?", [uid]);
+        const count = mails.length;
+        await ask(PASSWORD);
+        assert.equal(mails.length, count + 1);
+        await pool.query("UPDATE mfa_reset_links SET expires_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE user_id = ? AND used_at IS NULL", [uid]);
+        const late = lastMail(/turn off two-factor/i).text.match(/token=([0-9a-f]{64})/)[1];
+        assert.equal((await call("POST", "/api/auth/mfa/reset-confirm", { body: { token: late } })).status, 410);
+        assert.equal(await mfa.isEnabled(uid), true, "an expired link changes nothing");
+
+        // ---- G. the email method needs email to be set up ----
+        await clearUser(uid);
+        sender.emailConfigured = () => false;
+        assert.equal((await call("POST", "/api/auth/mfa/setup", { as: "mfa2", body: { method: "EMAIL" } })).status, 400);
+        assert.equal((await call("GET", "/api/auth/mfa", { as: "mfa2" })).json.data.email_available, false);
+    } finally {
+        sender.sendEmail = realSend;
+        sender.emailConfigured = realConfigured;
+        await clearUser(uid).catch(() => {});
+        await pool.query("DELETE FROM mfa_policy").catch(() => {});
+        mfa.clearPolicyCache();
+        await require("../src/middleware/rateLimit").resetAllRateLimits().catch(() => {});
+        await throttle.resetAllThrottles().catch(() => {});
+    }
+});

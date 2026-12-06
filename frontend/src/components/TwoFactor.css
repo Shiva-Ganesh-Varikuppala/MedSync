@@ -1,0 +1,7 @@
+/* Two-factor: the method picker, the remembered-devices list and the "remember this device" tick on the sign-in step. */
+.remember { display: flex; align-items: center; gap: 0.5rem; font-size: 0.92rem; cursor: pointer; }
+.remember input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: #6d4aff; flex: none; }
+.mfa-pick .actions { margin: 0.5rem 0; }
+.mfa-devices { margin-top: 1.25rem; }
+.mfa-devices h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+.mfa-devices .row { display: grid; gap: 0.25rem; }

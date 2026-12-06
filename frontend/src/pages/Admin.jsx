@@ -11,7 +11,7 @@ import AuditLog from "../components/AuditLog";
 import AdminAnalytics from "../components/AdminAnalytics";
 import SideTabs from "../components/SideTabs";
 
-const TABS = [["users", "Users"], ["create", "Create account"], ["pharmacy", "New pharmacy"], ["analytics", "Analytics"], ["reports", "Reports"], ["audit", "Audit log"], ["automation", "Automation"]];
+const TABS = [["users", "Users"], ["create", "Create account"], ["pharmacy", "New pharmacy"], ["analytics", "Analytics"], ["reports", "Reports"], ["audit", "Audit log"], ["security", "Security"], ["automation", "Automation"]];
 const ROLE_TEXT = { DOCTOR: "Doctor", PATIENT: "Patient", PHARMACY_STAFF: "Pharmacy staff", ADMIN: "Admin" };
 
 // The open tab comes from the address bar (see router.js).
@@ -21,7 +21,7 @@ export default function Admin({ tab: shownTab, setTab }) {
   const [flash, setFlash] = useState({});
   const go = (k) => { setTab(k); setFlash({}); };
   const activeLabel = TABS.find(([key]) => key === tab)?.[1] || "Overview";
-  const tabIcons = { users: "♙", create: "+", pharmacy: "⌁", analytics: "◔", reports: "↓", audit: "◌", automation: "✦" };
+  const tabIcons = { users: "♙", create: "+", pharmacy: "⌁", analytics: "◔", reports: "↓", audit: "◌", security: "⛨", automation: "✦" };
   return (
     <section className="admin-workspace">
       <header className="admin-hero">
@@ -53,6 +53,7 @@ export default function Admin({ tab: shownTab, setTab }) {
         {tab === "analytics" && <AdminAnalytics />}
         {tab === "reports" && <Reports />}
         {tab === "audit" && <AuditLog />}
+        {tab === "security" && <SecurityPolicy />}
         {tab === "automation" && <Automation />}
         {tab === "pharmacy" && <NewPharmacy done={(m) => { setFlash({ success: m }); setTab("create"); }} />}
       </div>
@@ -211,6 +212,53 @@ function Reports() {
         <button disabled={!!busy || !from || !to} onClick={() => get("audit", `?from=${from}&to=${to}`)}>{busy === "audit" ? "Preparing…" : "Download audit log (CSV)"}</button>
       </Panel>
     </>
+  );
+}
+
+// Which roles must use two-factor. People in a required role who have not set it up are asked to at their next screen,
+// and nobody in a required role can turn it off.
+function SecurityPolicy() {
+  const { call } = useAuth();
+  const { t } = useI18n();
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState({});
+  const load = useCallback(() => call("/admin/mfa/policy").then((r) => setRows(r.data)).catch((e) => setNote({ error: e.message })), [call]);
+  useEffect(() => { load(); }, [load]);
+  async function change(row) {
+    const next = !row.required;
+    if (next) {
+      const ok = await confirmDialog({
+        title: t("Require two-factor for {role}?", { role: t(ROLE_TEXT[row.role]) }),
+        message: row.without_two_factor > 0
+          ? t("{n} of {total} active accounts have no two-factor yet. They will be asked to set it up before they can use MedSync.", { n: row.without_two_factor, total: row.users })
+          : t("Everyone in this role already has two-factor on."),
+        confirmLabel: t("Require it")
+      });
+      if (!ok) return;
+    }
+    setBusy(row.role); setNote({});
+    try {
+      const r = await call("/admin/mfa/policy", { method: "PUT", body: { role: row.role, required: next } });
+      setRows(r.data);
+      setNote({ success: next ? t("Two-factor is now required for {role}.", { role: t(ROLE_TEXT[row.role]) }) : t("Two-factor is optional again for {role}.", { role: t(ROLE_TEXT[row.role]) }) });
+    } catch (e) { setNote({ error: e.message }); }
+    setBusy("");
+  }
+  return (
+    <Panel title="Two-factor policy">
+      <p className="muted">{t("Choose which roles must sign in with a second step. Each person picks an authenticator app or an email code, and can ask for an emailed link if they lose their phone. Administrators can still reset two-factor from the Users tab.")}</p>
+      <Notice {...note} />
+      {!rows ? <p className="muted">Loading…</p> : (
+        <List rows={rows} empty="" render={(r) => (
+          <>
+            <strong>{t(ROLE_TEXT[r.role])} {r.required ? <span className="badge">{t("Required")}</span> : <span className="badge">{t("Optional")}</span>}</strong>
+            <span>{t("{n} of {total} accounts have two-factor on", { n: r.with_two_factor, total: r.users })}</span>
+            <div className="actions"><button className="secondary" disabled={busy === r.role} onClick={() => change(r)}>{r.required ? t("Make optional") : t("Require it")}</button></div>
+          </>
+        )} />
+      )}
+    </Panel>
   );
 }
 

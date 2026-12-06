@@ -51,7 +51,7 @@ async function login(req, res) {
         await clearFailures(req);
 
         // Password right, two-factor on: no session (and no cookies) until the code is checked.
-        if (data.mfa_required) return res.json({ success: true, message: "Enter the code from your authenticator app", data });
+        if (data.mfa_required) return res.json({ success: true, message: data.method === "EMAIL" ? "Enter the code we emailed you" : "Enter the code from your authenticator app", data });
 
         startSession(res, data);
         res.json({ success: true, message: "Login successful", data });
@@ -68,12 +68,43 @@ async function loginMfa(req, res) {
     res.json({ success: true, message: "Login successful", data });
 }
 
+// "Send me a new code" while signing in (email method).
+async function loginMfaResend(req, res) {
+    res.json({ success: true, message: "A new code was sent.", data: await authService.resendMfaCode(req.body || {}) });
+}
+
 async function mfaStatus(req, res) {
-    res.json({ success: true, message: "Two-factor status", data: await mfaService.status(req.user.id) });
+    res.json({ success: true, message: "Two-factor status", data: await mfaService.status(req.user.id, req.user.role) });
 }
 
 async function mfaSetup(req, res) {
-    res.json({ success: true, message: "Scan the QR code with your authenticator app, then enter the code it shows.", data: await mfaService.beginSetup(req.user) });
+    const data = await mfaService.beginSetup(req.user, (req.body || {}).method);
+    res.json({ success: true, message: data.method === "EMAIL" ? "We emailed you a code. Enter it to finish." : "Scan the QR code with your authenticator app, then enter the code it shows.", data });
+}
+
+// Emails a confirmation code to someone who uses the email method, before turning two-factor off.
+async function mfaSendCode(req, res) {
+    res.json({ success: true, message: "We emailed you a code.", data: await mfaService.sendConfirmCode(req.user) });
+}
+
+async function mfaDevices(req, res) {
+    res.json({ success: true, message: "Remembered devices", data: await mfaService.listDevices(req.user.id) });
+}
+async function mfaForgetDevice(req, res) {
+    res.json({ success: true, message: "That device will ask for a code next time.", data: await mfaService.forgetDevice(req.user.id, req.params.deviceId, req.ip) });
+}
+async function mfaForgetAllDevices(req, res) {
+    res.json({ success: true, message: "Every device will ask for a code next time.", data: await mfaService.forgetAllDevices(req.user.id, req.ip) });
+}
+
+// Public. Always the same answer, so it cannot be used to find out who has an account or two-factor.
+async function mfaResetRequest(req, res) {
+    const data = await mfaService.requestReset(req.body || {}, req.ip);
+    res.json({ success: true, message: "If that email and password belong to an account with two-factor on, we sent a link to turn it off.", data });
+}
+async function mfaResetConfirm(req, res) {
+    const data = await mfaService.confirmReset((req.body || {}).token, req.ip);
+    res.json({ success: true, message: "Two-factor sign-in is off. You can sign in with your password.", data });
 }
 
 async function mfaEnable(req, res) {
@@ -150,11 +181,18 @@ module.exports = {
     changePassword,
     login,
     loginMfa,
+    loginMfaResend,
     logout,
     me,
+    mfaDevices,
     mfaDisable,
     mfaEnable,
+    mfaForgetAllDevices,
+    mfaForgetDevice,
     mfaRecoveryCodes,
+    mfaResetConfirm,
+    mfaResetRequest,
+    mfaSendCode,
     mfaSetup,
     mfaStatus,
     refresh,

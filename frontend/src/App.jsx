@@ -2,6 +2,8 @@ import React from "react";
 import { useAuth } from "./auth";
 import Login from "./pages/Login";
 import VerifyEmail from "./pages/VerifyEmail";
+import ResetTwoFactor from "./pages/ResetTwoFactor";
+import MfaGate from "./components/MfaGate";
 import VerifyPrescription from "./pages/VerifyPrescription";
 import Patient from "./pages/Patient";
 import Doctor from "./pages/Doctor";
@@ -38,23 +40,29 @@ const ICONS = {
 };
 
 export default function App() {
+  const { user } = useAuth();
+  // The link in the verification email opens this page, whether or not someone is signed in.
+  if (window.location.pathname === "/verify-email") return <><LoadingBar /><VerifyEmail /></>;
+  // The link in the "turn off two-factor" email opens this page, whether or not someone is signed in.
+  if (window.location.pathname === "/reset-two-factor") return <><LoadingBar /><ResetTwoFactor /></>;
+  // The QR code on a printed prescription opens this page. Anyone can check it, signed in or not.
+  if (window.location.pathname.startsWith("/verify-prescription/")) return <><LoadingBar /><VerifyPrescription /></>;
+  if (!user) return <><LoadingBar /><Login /></>;
+  // Roles for which the administrator requires two-factor see only the setup screen until it is on.
+  return <><LoadingBar /><DialogHost /><MfaGate><Workspace /></MfaGate></>;
+}
+
+function Workspace() {
   const { user, role, signOut } = useAuth();
   const { t } = useI18n();
   // The address bar decides what is open: "/appts" is the appointments tab, "/profile" the profile page, "/" the home tab.
   const [seg, navigate] = usePath();
   const showProfile = seg === "profile";
-  // The link in the verification email opens this page, whether or not someone is signed in.
-  if (window.location.pathname === "/verify-email") return <><LoadingBar /><VerifyEmail /></>;
-  // The QR code on a printed prescription opens this page. Anyone can check it, signed in or not.
-  if (window.location.pathname.startsWith("/verify-prescription/")) return <><LoadingBar /><VerifyPrescription /></>;
-  if (!user) return <><LoadingBar /><Login /></>;
   // A search result opens the matching tab. The screen may need a moment to appear if the profile was open.
   const goTo = (tab) => navigate(tab);
   const Screen = SCREENS[role];
   return (
     <>
-      <LoadingBar />
-      <DialogHost />
       <Tour />
       {role === "ADMIN" && <div className="glass-bg" aria-hidden="true"><span className="g1" /><span className="g2" /><span className="g3" /><span className="g4" /></div>}
       <div className={`app role-${String(role).toLowerCase()}`}>

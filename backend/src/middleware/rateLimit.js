@@ -32,9 +32,13 @@ const phoneVerifyLimit = rateLimit({ scope: "phone-verify", max: num("PHONE_VERI
 // Second step of signing in (the code from the authenticator app). Per IP, on top of the per-user wrong-code limit in mfaService.
 const mfaLoginLimit = rateLimit({ scope: "mfa-login", max: num("MFA_LOGIN_MAX_PER_15_MIN", 40), windowMs: 15 * 60 * 1000, message: "Too many attempts. Please try again in a few minutes." });
 
+// Emailed two-factor codes asked for by a signed-in user, and the public "turn off two-factor by emailed link" request.
+const mfaSendLimit = rateLimit({ scope: "mfa-send", max: num("MFA_SEND_MAX_PER_HOUR", 10), keyOf: (req) => `u${req.user.id}`, message: "Too many codes requested. Please try again in an hour." });
+const mfaResetLimit = rateLimit({ scope: "mfa-reset", max: num("MFA_RESET_MAX_PER_HOUR", 5), keyOf: (req) => `${req.ip}|${emailOf(req)}`, message: "Too many requests. Please try again in an hour." });
+
 // Public prescription check (the page behind the QR code). Per IP; a pharmacy scanning many prescriptions stays well below this.
 const rxVerifyLimit = rateLimit({ scope: "rx-verify", max: num("RX_VERIFY_MAX_PER_HOUR", 120), message: "Too many checks from this network. Please try again later." });
 
-const resetAllRateLimits = () => Promise.all(["register", "verify-email", "resend-verification", "phone-send", "phone-verify", "mfa-login", "rx-verify"].map((s) => store.clearAll(s)));
+const resetAllRateLimits = () => Promise.all(["register", "verify-email", "resend-verification", "phone-send", "phone-verify", "mfa-login", "mfa-send", "mfa-reset", "rx-verify"].map((s) => store.clearAll(s)));
 
-module.exports = { rateLimit, registerLimit, verifyLimit, resendLimit, phoneSendLimit, phoneVerifyLimit, mfaLoginLimit, rxVerifyLimit, resetAllRateLimits };
+module.exports = { rateLimit, registerLimit, verifyLimit, resendLimit, phoneSendLimit, phoneVerifyLimit, mfaLoginLimit, mfaSendLimit, mfaResetLimit, rxVerifyLimit, resetAllRateLimits };

@@ -204,10 +204,20 @@ async function login(input, ip, userAgent = null) {
         await writeAudit({ userId: user.user_id, action: "LOGIN_BLOCKED_UNVERIFIED", entityType: "user", entityId: user.user_id, ip }).catch(() => {});
         throw forbidden(UNVERIFIED_MESSAGE);
     }
-    if (await mfa.isEnabled(user.user_id)) {
+    const second = await mfa.info(user.user_id);
+    if (second.enabled) {
+        // A browser the person chose to remember skips the second step (the token was made after a correct code, and is tied to this account).
+        if (await mfa.isTrusted(user.user_id, input.device_token)) return finishLogin(user, ip, userAgent, "trusted_device");
         // The password was right but this person has two-factor on: no session yet, only a short-lived token that lets them send a code.
         await writeAudit({ userId: user.user_id, action: "LOGIN_MFA_REQUIRED", entityType: "user", entityId: user.user_id, ip }).catch(() => {});
-        return { mfa_required: true, mfa_token: mfa.challengeToken(user.user_id) };
+        const challenge = { mfa_required: true, mfa_token: mfa.challengeToken(user.user_id), method: second.method };
+        if (second.method === "EMAIL") {
+            // The code goes to the account's email. If the mail cannot be sent the person can still use a recovery code or the emailed-link route.
+            try { await mfa.sendEmailCode(user, "LOGIN"); challenge.code_sent = true; }
+            catch { challenge.code_sent = false; }
+            challenge.email_hint = mfa.maskEmail(user.email);
+        }
+        return challenge;
     }
     return finishLogin(user, ip, userAgent, null);
 }
@@ -232,12 +242,20 @@ async function verifyMfaLogin(input, ip, userAgent = null) {
     );
     const user = rows[0];
     if (!user || !user.is_active) throw unauthorized("Invalid sign-in");
-    const method = await mfa.checkCode(user.user_id, input.code);
+    const method = await mfa.checkCode(user.user_id, input.code, "LOGIN");
     if (!method) {
         await writeAudit({ userId: user.user_id, action: "MFA_FAILED", entityType: "user", entityId: user.user_id, ip }).catch(() => {});
         throw unauthorized("That code is not correct.");
     }
-    return finishLogin(user, ip, userAgent, method);
+    const session = await finishLogin(user, ip, userAgent, method);
+    // "Remember this device": the browser keeps this token and sends it with the next sign-in to skip the code for 30 days.
+    if (input.remember === true) Object.assign(session, await mfa.rememberDevice(user.user_id, userAgent));
+    return session;
+}
+
+// "Send me a new code" on the sign-in step (email method only).
+async function resendMfaCode(input) {
+    return mfa.resendLoginCode(input.mfa_token);
 }
 
 async function rotateRefreshToken(rawToken, { ip = null, userAgent = null } = {}) {
@@ -347,6 +365,7 @@ async function getMe(userId) {
     const user = safeUser(r);
     user.phone_verified = Boolean(r.phone && r.phone_verified_at);
     user.mfa_enabled = await mfa.isEnabled(userId);
+    user.mfa_setup_required = await mfa.setupRequired(r.role, userId);
     if (r.role === "PATIENT") user.profile = { date_of_birth: r.date_of_birth, gender: r.gender, address: r.address };
     if (r.role === "DOCTOR") user.profile = { license_number: r.license_number, specialization: r.specialization };
     if (r.role === "PHARMACY_STAFF") user.profile = { pharmacy_name: r.pharmacy_name, pharmacy_address: r.pharmacy_address };
@@ -387,6 +406,7 @@ async function changePassword(userId, input, ip) {
     await pool.execute("UPDATE users SET password_hash = ?, password_changed_at = FROM_UNIXTIME(?) WHERE user_id = ?", [hash, Math.floor(Date.now() / 1000), userId]);
     // Revoke all existing refresh tokens on password change
     await pool.execute("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL", [userId]);
+    await mfa.forgetAllDevices(userId, ip); // a new password means every remembered browser must show a code again
     await writeAudit({ userId, action: "PASSWORD_CHANGE", entityType: "user", entityId: userId, ip }).catch(() => {});
     return { token: signToken(user) };
 }
@@ -400,6 +420,7 @@ module.exports = {
     register,
     resendVerification,
     revokeRefreshToken,
+    resendMfaCode,
     rotateRefreshToken,
     updateProfile,
     verifyEmail,
