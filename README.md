@@ -40,6 +40,8 @@ MedSync/
 └── README.md
 ```
 
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/shiva-ganesh-varikuppala/medsync?utm_source=readme&utm_medium=badge)
+
 ## Run it locally
 
 You need Node 20+ and MySQL 8.
