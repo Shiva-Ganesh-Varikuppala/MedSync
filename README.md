@@ -103,3 +103,4 @@ The tests cover sign-in and roles, prescriptions and interaction checks, reminde
 - `docs/SECURITY_CHECKLIST.md`: what is protected, and the known limitations.
 - `docs/DEMO_SCRIPT.md`: a step-by-step script for the final presentation.
 - `backend/README.md`: API reference.
+
